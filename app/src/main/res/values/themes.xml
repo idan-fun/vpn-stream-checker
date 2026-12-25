@@ -27,5 +27,6 @@
 
     <style name="Widget.SurfsharkStreamTester.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
         <item name="android:textColor">@color/surfshark_teal</item>
+        <item name="android:background">@drawable/bg_tv_dialog_btn</item>
     </style>
 </resources>

@@ -2,14 +2,14 @@
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/cardTvLocationPill"
-    android:layout_width="0dp"
-    android:layout_height="26dp"
-    android:layout_weight="1"
+    android:layout_width="match_parent"
+    android:layout_height="30dp"
+    android:layout_margin="2.5dp"
     android:clickable="true"
     android:focusable="true"
     android:foreground="?attr/selectableItemBackground"
     app:cardBackgroundColor="@color/surface_dark"
-    app:cardCornerRadius="7dp"
+    app:cardCornerRadius="8dp"
     app:strokeColor="@color/divider"
     app:strokeWidth="1dp">
 
@@ -20,9 +20,9 @@
         android:ellipsize="end"
         android:gravity="center_vertical"
         android:maxLines="1"
-        android:paddingHorizontal="7dp"
+        android:paddingHorizontal="8dp"
         android:text="🇳🇱 Amsterdam"
         android:textColor="@color/text_primary"
-        android:textSize="11sp"
+        android:textSize="11.5sp"
         android:textStyle="bold" />
 </com.google.android.material.card.MaterialCardView>

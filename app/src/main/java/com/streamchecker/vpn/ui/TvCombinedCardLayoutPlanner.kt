@@ -70,4 +70,32 @@ object TvCombinedCardLayoutPlanner {
             hiddenOtherCount = (otherCount - visibleOther).coerceAtLeast(0)
         )
     }
+
+    /**
+     * Formats a concise footer status line indicating how to browse remaining locations
+     * strictly inside the TV Locations card boundaries.
+     */
+    fun formatNavigationStatus(
+        firstVisibleIndex: Int,
+        lastVisibleIndex: Int,
+        totalCount: Int
+    ): String {
+        if (totalCount <= 0) {
+            return "Select a filter or sync config from phone"
+        }
+        val safeFirst = firstVisibleIndex.coerceIn(0, totalCount - 1)
+        val safeLast = lastVisibleIndex.coerceIn(safeFirst, totalCount - 1)
+        val hasAbove = safeFirst > 0
+        val hasBelow = safeLast < totalCount - 1
+
+        return when {
+            !hasAbove && !hasBelow -> "Click any flag for Exit IP, load & Connect"
+            hasAbove && hasBelow ->
+                "\u25B2\u25BC Showing ${safeFirst + 1}\u2013${safeLast + 1} of $totalCount \u2022 Press \u25B2/\u25BC inside card"
+            hasBelow ->
+                "\u25BC Showing ${safeFirst + 1}\u2013${safeLast + 1} of $totalCount \u2022 Press \u25BC for remaining locations"
+            else ->
+                "\u25B2 Showing ${safeFirst + 1}\u2013${safeLast + 1} of $totalCount \u2022 Press \u25B2 for top"
+        }
+    }
 }

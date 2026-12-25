@@ -12,7 +12,7 @@
     android:paddingHorizontal="10dp"
     android:paddingVertical="8dp">
 
-    <!-- Rank + Location Name + Winner Badges -->
+    <!-- Rank + Flag + Location Name + Winner Badges -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -36,7 +36,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Germany — Frankfurt"
+            android:text="🇩🇪 Germany — Frankfurt"
             android:textColor="@color/text_primary"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -52,7 +52,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Side-by-Side Latency & Speed Comparison Bars -->
+    <!-- 3-Column Latency, Speed & Server Load Bars -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -63,7 +63,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginEnd="6dp"
+            android:layout_marginEnd="5dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -73,9 +73,9 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Latency: 142ms (Best)"
+                android:text="Lat: 142ms"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
 
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/barCompLatency"
@@ -94,7 +94,7 @@
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -104,9 +104,9 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="Speed: 4.8 Mbps (100%)"
+                android:text="Spd: 4.8M"
                 android:textColor="@color/text_secondary"
-                android:textSize="11sp" />
+                android:textSize="10.5sp" />
 
             <com.google.android.material.progressindicator.LinearProgressIndicator
                 android:id="@+id/barCompSpeed"
@@ -116,6 +116,37 @@
                 android:max="100"
                 android:progress="100"
                 app:indicatorColor="@color/surfshark_teal"
+                app:trackColor="@color/divider"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="5dp" />
+        </LinearLayout>
+
+        <!-- Server Load Column -->
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="0.88"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvCompLoad"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Load: 24%"
+                android:textColor="@color/text_secondary"
+                android:textSize="10.5sp" />
+
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/barCompLoad"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:max="100"
+                android:progress="24"
+                app:indicatorColor="#A78BFA"
                 app:trackColor="@color/divider"
                 app:trackCornerRadius="4dp"
                 app:trackThickness="5dp" />

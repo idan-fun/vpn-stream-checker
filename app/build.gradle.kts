@@ -20,8 +20,8 @@ android {
         applicationId = "com.streamchecker.vpn"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "1.3.3"
+        versionCode = 18
+        versionName = "1.3.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

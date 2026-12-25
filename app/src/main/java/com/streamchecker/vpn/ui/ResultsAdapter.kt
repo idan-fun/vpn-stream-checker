@@ -16,7 +16,8 @@ import com.streamchecker.vpn.model.VpnServer
 
 class ResultsAdapter(
     private val onReconnectClick: (VpnServer) -> Unit,
-    private val onTraceClick: (LocationTestResult) -> Unit
+    private val onTraceClick: (LocationTestResult) -> Unit,
+    private val onItemClick: (LocationTestResult) -> Unit = {}
 ) : ListAdapter<LocationTestResult, ResultsAdapter.Holder>(Diff) {
 
     object Diff : DiffUtil.ItemCallback<LocationTestResult>() {
@@ -32,7 +33,9 @@ class ResultsAdapter(
 
         fun bind(item: LocationTestResult) {
             val ctx = binding.root.context
-            binding.tvLocationName.text = item.server?.displayName() ?: item.location
+            val flag = GeoLocationLookup.resolveCountryFlag(item.server, item.location)
+            val baseName = item.server?.displayName() ?: item.location
+            binding.tvLocationName.text = if (flag.isNotBlank()) "$flag $baseName" else baseName
 
             val (badgeText, badgeColorRes, strokeColorRes) = when (item.status) {
                 TestStatus.PASS -> Triple("WORKING", R.color.status_pass, R.color.status_pass)
@@ -52,9 +55,16 @@ class ResultsAdapter(
                 setColor(ContextCompat.getColor(ctx, badgeColorRes))
             }
 
-            if (item.exitIp != null) {
+            val loadPart = item.server?.let { srv ->
+                if (srv.load > 0) "Load: ${srv.load}%" else null
+            }
+            val metaParts = buildList {
+                item.exitIp?.let { add("Exit IP: ${it.shortLabel()}") }
+                loadPart?.let { add(it) }
+            }
+            if (metaParts.isNotEmpty()) {
                 binding.tvExitIp.visibility = View.VISIBLE
-                binding.tvExitIp.text = "Exit IP: ${item.exitIp.shortLabel()}"
+                binding.tvExitIp.text = metaParts.joinToString("  •  ")
             } else {
                 binding.tvExitIp.visibility = View.GONE
             }
@@ -71,6 +81,8 @@ class ResultsAdapter(
             val hasTrace = !item.check?.diagnosticTrace.isNullOrBlank()
             binding.btnDetailsTrace.visibility = if (hasTrace) View.VISIBLE else View.GONE
             binding.btnDetailsTrace.setOnClickListener { onTraceClick(item) }
+
+            binding.root.setOnClickListener { onItemClick(item) }
         }
 
         private fun formatDetails(item: LocationTestResult): String {

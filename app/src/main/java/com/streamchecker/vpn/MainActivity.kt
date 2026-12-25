@@ -35,8 +35,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
@@ -71,6 +73,9 @@ import com.streamchecker.vpn.ui.MapPinStatus
 import com.streamchecker.vpn.ui.PhoneSetupCollapseController
 import com.streamchecker.vpn.ui.ResultsAdapter
 import com.streamchecker.vpn.ui.TvCombinedCardLayoutPlanner
+import com.streamchecker.vpn.ui.TvFocusStyler
+import com.streamchecker.vpn.ui.TvLocationCardEntry
+import com.streamchecker.vpn.ui.TvLocationsCardAdapter
 import com.streamchecker.vpn.ui.WorkingComparisonHelper
 import com.streamchecker.vpn.vpn.VendorSetupGuides
 import com.streamchecker.vpn.vpn.VpnServerCatalog
@@ -91,10 +96,12 @@ class MainActivity : AppCompatActivity() {
     private val phoneSetupCollapse = PhoneSetupCollapseController()
 
     private var isTvMode: Boolean = false
-    private var lastTvCombinedBodyHeightPx: Int = 0
+    private var tvLocationsAdapter: TvLocationsCardAdapter? = null
+    private var tvLocationsLayoutManager: GridLayoutManager? = null
+    private var isPhoneMapExpanded: Boolean = true
     private var currentVendor: VpnVendor = VpnVendor.SURFSHARK
     private var availableServers: List<VpnServer> = emptyList()
-    private var tvActiveFilter: LocationRegionFilter? = LocationRegionFilter.ALL
+    private var activeQuickFilter: LocationRegionFilter? = LocationRegionFilter.ALL
     private var showWorkingOnly: Boolean = false
     private var comparisonSortMode: ComparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
     private var showAllComparisonRows: Boolean = false
@@ -184,7 +191,8 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
                     .setNegativeButton("Close", null)
                     .show()
-            }
+            },
+            onItemClick = { item -> showLocationDetailsDialog(item) }
         )
 
         binding.rvResults.layoutManager = LinearLayoutManager(this)
@@ -232,6 +240,23 @@ class MainActivity : AppCompatActivity() {
             openVendorAndLocationsDialog()
         }
 
+        // Phone one-tap Quick Location Filter bar (adapted from TV UI)
+        binding.btnPhoneFilterAll.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ALL) }
+        binding.btnPhoneFilterLastWorked.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.LAST_WORKED) }
+        binding.btnPhoneFilterOnePerCountry.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ONE_PER_COUNTRY) }
+        binding.btnPhoneFilterEurope.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.EUROPE) }
+        binding.btnPhoneFilterAmericas.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.AMERICAS) }
+        binding.btnPhoneFilterAsia.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ASIA_PACIFIC) }
+        binding.btnPhoneFilterMeAfrica.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ME_AFRICA) }
+
+        // Phone collapsible Global Test Map (adapted from TV UI)
+        binding.llPhoneMapHeader.setOnClickListener {
+            isPhoneMapExpanded = !isPhoneMapExpanded
+            binding.llPhoneMapContent.visibility = if (isPhoneMapExpanded) View.VISIBLE else View.GONE
+            binding.tvPhoneMapToggle.text = if (isPhoneMapExpanded) "Hide \u25B4" else "Show \u25BE"
+            renderPhoneWorldMap(TestRunnerRepository.snapshot.value)
+        }
+
         binding.btnPasteUrl.setOnClickListener {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
@@ -247,6 +272,7 @@ class MainActivity : AppCompatActivity() {
         binding.chipGroupCompareSort.setOnCheckedStateChangeListener { _, checkedIds ->
             comparisonSortMode = when (checkedIds.firstOrNull()) {
                 R.id.chipCompareSpeed -> ComparisonSortMode.HIGHEST_SPEED
+                R.id.chipCompareLoad -> ComparisonSortMode.LOWEST_LOAD
                 else -> ComparisonSortMode.LOWEST_LATENCY
             }
             renderResults(TestRunnerRepository.snapshot.value)
@@ -284,12 +310,14 @@ class MainActivity : AppCompatActivity() {
             applyPhoneSetupCollapse(isRunning = running, toggledByUser = true)
         }
 
+        activeQuickFilter = if (prefs.isSelectAllLocations(currentVendor)) LocationRegionFilter.ALL else null
         isTvMode = isTelevisionDevice()
         if (isTvMode) {
             setupTvDashboard()
         } else {
             binding.llPhoneBody.visibility = View.VISIBLE
             binding.tvDashboard.tvDashboardRoot.visibility = View.GONE
+            updateQuickFilterButtons()
         }
     }
 
@@ -298,7 +326,7 @@ class MainActivity : AppCompatActivity() {
         val tv = binding.tvDashboard
         tv.tvDashboardRoot.visibility = View.VISIBLE
 
-        // TV-only: slightly larger logo, bolder title, compact outer padding, and exact viewport height (zero scrolling)
+        // TV-only: slightly larger logo, bolder title, clear focusable header icons, and exact viewport height (zero full-screen scrolling)
         val dp = resources.displayMetrics.density
         val logoSizePx = (48f * dp).toInt()
         binding.ivAppLogo.layoutParams = binding.ivAppLogo.layoutParams.apply {
@@ -312,6 +340,27 @@ class MainActivity : AppCompatActivity() {
             (14f * dp).toInt(),
             (10f * dp).toInt()
         )
+
+        val headerIconSizePx = (40f * dp).toInt()
+        val headerIconPadPx = (6f * dp).toInt()
+        val headerIconGapPx = (4f * dp).toInt()
+        listOf(
+            binding.btnSyncDevices,
+            binding.btnTipJar,
+            binding.btnKeyHelp,
+            binding.btnLogsMenu,
+            binding.btnAdvancedSettings
+        ).forEach { btn ->
+            btn.layoutParams = (btn.layoutParams as LinearLayout.LayoutParams).apply {
+                width = headerIconSizePx
+                height = headerIconSizePx
+                marginStart = headerIconGapPx
+            }
+            btn.setPadding(headerIconPadPx, headerIconPadPx, headerIconPadPx, headerIconPadPx)
+            btn.scaleType = ImageView.ScaleType.FIT_CENTER
+            TvFocusStyler.styleHeaderIcon(btn)
+        }
+
         binding.rootScroll.isVerticalScrollBarEnabled = false
         binding.rootScroll.addOnLayoutChangeListener { scrollView, _, top, _, bottom, _, _, _, _ ->
             val avail = (bottom - top) - scrollView.paddingTop - scrollView.paddingBottom
@@ -321,13 +370,80 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        tv.llTvCombinedBody.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
-            val h = bottom - top
-            if (h > 0 && h != lastTvCombinedBodyHeightPx) {
-                lastTvCombinedBodyHeightPx = h
-                v.post { renderTvDashboard(TestRunnerRepository.snapshot.value) }
+
+        // Crisp 10-foot D-pad focus highlights for top controls
+        val teal = ContextCompat.getColor(this, R.color.surfshark_teal)
+        val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
+        val onPrimary = Color.parseColor("#041F20")
+        val primaryText = ContextCompat.getColor(this, R.color.text_primary)
+        val divider = ContextCompat.getColor(this, R.color.divider)
+        val failColor = ContextCompat.getColor(this, R.color.status_fail)
+
+        TvFocusStyler.styleSummaryRow(tv.llTvConfigSummaryRow)
+        TvFocusStyler.styleActionButton(
+            button = tv.btnTvGetConfigFromPhone,
+            isPrimaryFilled = false,
+            restingStrokeColor = teal,
+            restingFillColor = darkBg,
+            restingTextColor = teal
+        )
+        TvFocusStyler.styleActionButton(
+            button = tv.btnTvStartStop,
+            isPrimaryFilled = true,
+            restingStrokeColor = teal,
+            restingFillColor = teal,
+            restingTextColor = onPrimary
+        )
+        TvFocusStyler.styleActionButton(
+            button = tv.btnTvTestCurrent,
+            isPrimaryFilled = false,
+            restingStrokeColor = divider,
+            restingFillColor = darkBg,
+            restingTextColor = primaryText
+        )
+        TvFocusStyler.styleActionButton(
+            button = tv.btnTvDisconnect,
+            isPrimaryFilled = false,
+            restingStrokeColor = failColor,
+            restingFillColor = darkBg,
+            restingTextColor = failColor
+        )
+        TvFocusStyler.styleActionButton(
+            button = tv.btnTvFilterMore,
+            isPrimaryFilled = false,
+            restingStrokeColor = divider,
+            restingFillColor = Color.TRANSPARENT,
+            restingTextColor = teal
+        )
+
+        // Bounded D-pad navigable Locations & Metrics RecyclerView (working = span 2, pills = span 1)
+        val locationsAdapter = TvLocationsCardAdapter(
+            onItemClick = { item -> showLocationDetailsDialog(item) },
+            onItemFocusChanged = { pinId, hasFocus ->
+                tv.worldMapView.setHighlightedPinId(if (hasFocus) pinId else null)
+            }
+        )
+        val gridLm = GridLayoutManager(this, 2).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int): Int {
+                    return if (locationsAdapter.getItemViewType(position) == TvLocationsCardAdapter.VIEW_TYPE_WORKING) {
+                        2
+                    } else {
+                        1
+                    }
+                }
             }
         }
+        tvLocationsAdapter = locationsAdapter
+        tvLocationsLayoutManager = gridLm
+        tv.rvTvCombinedLocations.layoutManager = gridLm
+        tv.rvTvCombinedLocations.adapter = locationsAdapter
+        (tv.rvTvCombinedLocations.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+        tv.rvTvCombinedLocations.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                updateTvCombinedFooter()
+            }
+        })
 
         tv.llTvConfigSummaryRow.setOnClickListener { openAdvancedSettingsDialog() }
         tv.btnTvGetConfigFromPhone.setOnClickListener { openLanSyncDialog() }
@@ -356,13 +472,13 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        tv.btnTvFilterAll.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ALL) }
-        tv.btnTvFilterLastWorked.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.LAST_WORKED) }
-        tv.btnTvFilterOnePerCountry.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ONE_PER_COUNTRY) }
-        tv.btnTvFilterEurope.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.EUROPE) }
-        tv.btnTvFilterAmericas.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.AMERICAS) }
-        tv.btnTvFilterAsia.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ASIA_PACIFIC) }
-        tv.btnTvFilterMeAfrica.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ME_AFRICA) }
+        tv.btnTvFilterAll.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ALL) }
+        tv.btnTvFilterLastWorked.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.LAST_WORKED) }
+        tv.btnTvFilterOnePerCountry.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ONE_PER_COUNTRY) }
+        tv.btnTvFilterEurope.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.EUROPE) }
+        tv.btnTvFilterAmericas.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.AMERICAS) }
+        tv.btnTvFilterAsia.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ASIA_PACIFIC) }
+        tv.btnTvFilterMeAfrica.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ME_AFRICA) }
         tv.btnTvFilterMore.setOnClickListener { openVendorAndLocationsDialog() }
 
         tv.btnTvSortLatency.setOnClickListener {
@@ -375,10 +491,14 @@ class MainActivity : AppCompatActivity() {
             updateTvSortButtons()
             renderResults(TestRunnerRepository.snapshot.value)
         }
+        tv.btnTvSortLoad.setOnClickListener {
+            comparisonSortMode = ComparisonSortMode.LOWEST_LOAD
+            updateTvSortButtons()
+            renderResults(TestRunnerRepository.snapshot.value)
+        }
 
-        tvActiveFilter = if (prefs.isSelectAllLocations(currentVendor)) LocationRegionFilter.ALL else null
         updateTvSortButtons()
-        updateTvFilterButtons()
+        updateQuickFilterButtons()
 
         // Smart initial D-pad focus: highlight Get Config from Phone until configured, then Start Test
         val hasUrl = prefs.m3uUrl.isNotBlank()
@@ -393,7 +513,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyTvQuickLocationFilter(filter: LocationRegionFilter) {
+    private fun applyQuickLocationFilter(filter: LocationRegionFilter) {
         if (availableServers.isEmpty()) {
             toast("Loading ${currentVendor.displayName} locations...")
             return
@@ -420,12 +540,21 @@ class MainActivity : AppCompatActivity() {
             prefs.setSelectAllLocations(currentVendor, false)
             prefs.setSelectedServerIds(currentVendor, matches.map { it.id }.toSet())
         }
-        tvActiveFilter = filter
+        activeQuickFilter = filter
         updateLocationsSummaryUi()
-        renderTvDashboard(TestRunnerRepository.snapshot.value)
+        val snap = TestRunnerRepository.snapshot.value
+        if (isTvMode) {
+            renderTvDashboard(snap)
+        } else {
+            renderPhoneWorldMap(snap)
+        }
     }
 
-    private fun styleTvToggleButton(button: MaterialButton, active: Boolean) {
+    private fun styleQuickToggleButton(button: MaterialButton, active: Boolean) {
+        if (isTvMode) {
+            TvFocusStyler.styleToggleButton(button, active)
+            return
+        }
         val teal = ContextCompat.getColor(this, R.color.surfshark_teal)
         val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
         val bgText = ContextCompat.getColor(this, R.color.bg_dark)
@@ -443,9 +572,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateTvFilterButtons() {
-        if (!isTvMode) return
-        val tv = binding.tvDashboard
+    private fun updateQuickFilterButtons() {
         val total = availableServers.size
         val lastWorkedCount = LocationPickerFilterState(
             allServers = availableServers,
@@ -453,23 +580,39 @@ class MainActivity : AppCompatActivity() {
             lastWorkedIds = prefs.getLastWorkedServerIds(currentVendor)
         ).lastWorkedMatchCount()
 
-        tv.btnTvFilterAll.text = if (total > 0) "All ($total)" else "All"
-        tv.btnTvFilterLastWorked.text = if (lastWorkedCount > 0) "\u2713 Last Worked ($lastWorkedCount)" else "\u2713 Last Worked"
+        val allLabel = if (total > 0) "All ($total)" else "All"
+        val lastWorkedLabel = if (lastWorkedCount > 0) "\u2713 Last Worked ($lastWorkedCount)" else "\u2713 Last Worked"
 
-        styleTvToggleButton(tv.btnTvFilterAll, tvActiveFilter == LocationRegionFilter.ALL)
-        styleTvToggleButton(tv.btnTvFilterLastWorked, tvActiveFilter == LocationRegionFilter.LAST_WORKED)
-        styleTvToggleButton(tv.btnTvFilterOnePerCountry, tvActiveFilter == LocationRegionFilter.ONE_PER_COUNTRY)
-        styleTvToggleButton(tv.btnTvFilterEurope, tvActiveFilter == LocationRegionFilter.EUROPE)
-        styleTvToggleButton(tv.btnTvFilterAmericas, tvActiveFilter == LocationRegionFilter.AMERICAS)
-        styleTvToggleButton(tv.btnTvFilterAsia, tvActiveFilter == LocationRegionFilter.ASIA_PACIFIC)
-        styleTvToggleButton(tv.btnTvFilterMeAfrica, tvActiveFilter == LocationRegionFilter.ME_AFRICA)
+        if (isTvMode) {
+            val tv = binding.tvDashboard
+            tv.btnTvFilterAll.text = allLabel
+            tv.btnTvFilterLastWorked.text = lastWorkedLabel
+            styleQuickToggleButton(tv.btnTvFilterAll, activeQuickFilter == LocationRegionFilter.ALL)
+            styleQuickToggleButton(tv.btnTvFilterLastWorked, activeQuickFilter == LocationRegionFilter.LAST_WORKED)
+            styleQuickToggleButton(tv.btnTvFilterOnePerCountry, activeQuickFilter == LocationRegionFilter.ONE_PER_COUNTRY)
+            styleQuickToggleButton(tv.btnTvFilterEurope, activeQuickFilter == LocationRegionFilter.EUROPE)
+            styleQuickToggleButton(tv.btnTvFilterAmericas, activeQuickFilter == LocationRegionFilter.AMERICAS)
+            styleQuickToggleButton(tv.btnTvFilterAsia, activeQuickFilter == LocationRegionFilter.ASIA_PACIFIC)
+            styleQuickToggleButton(tv.btnTvFilterMeAfrica, activeQuickFilter == LocationRegionFilter.ME_AFRICA)
+        } else {
+            binding.btnPhoneFilterAll.text = allLabel
+            binding.btnPhoneFilterLastWorked.text = lastWorkedLabel
+            styleQuickToggleButton(binding.btnPhoneFilterAll, activeQuickFilter == LocationRegionFilter.ALL)
+            styleQuickToggleButton(binding.btnPhoneFilterLastWorked, activeQuickFilter == LocationRegionFilter.LAST_WORKED)
+            styleQuickToggleButton(binding.btnPhoneFilterOnePerCountry, activeQuickFilter == LocationRegionFilter.ONE_PER_COUNTRY)
+            styleQuickToggleButton(binding.btnPhoneFilterEurope, activeQuickFilter == LocationRegionFilter.EUROPE)
+            styleQuickToggleButton(binding.btnPhoneFilterAmericas, activeQuickFilter == LocationRegionFilter.AMERICAS)
+            styleQuickToggleButton(binding.btnPhoneFilterAsia, activeQuickFilter == LocationRegionFilter.ASIA_PACIFIC)
+            styleQuickToggleButton(binding.btnPhoneFilterMeAfrica, activeQuickFilter == LocationRegionFilter.ME_AFRICA)
+        }
     }
 
     private fun updateTvSortButtons() {
         if (!isTvMode) return
         val tv = binding.tvDashboard
-        styleTvToggleButton(tv.btnTvSortLatency, comparisonSortMode == ComparisonSortMode.LOWEST_LATENCY)
-        styleTvToggleButton(tv.btnTvSortSpeed, comparisonSortMode == ComparisonSortMode.HIGHEST_SPEED)
+        TvFocusStyler.styleToggleButton(tv.btnTvSortLatency, comparisonSortMode == ComparisonSortMode.LOWEST_LATENCY)
+        TvFocusStyler.styleToggleButton(tv.btnTvSortSpeed, comparisonSortMode == ComparisonSortMode.HIGHEST_SPEED)
+        TvFocusStyler.styleToggleButton(tv.btnTvSortLoad, comparisonSortMode == ComparisonSortMode.LOWEST_LOAD)
     }
 
     private fun applyPhoneSetupCollapse(isRunning: Boolean, toggledByUser: Boolean = false) {
@@ -908,15 +1051,16 @@ class MainActivity : AppCompatActivity() {
             if (!TestRunnerRepository.snapshot.value.isRunning) {
                 binding.btnStartStop.text = "Start Auto-Test"
             }
-            updateTvFilterButtons()
-            if (isTvMode) renderTvDashboard(TestRunnerRepository.snapshot.value)
+            updateQuickFilterButtons()
+            val snap = TestRunnerRepository.snapshot.value
+            if (isTvMode) renderTvDashboard(snap) else renderPhoneWorldMap(snap)
             return
         }
 
         val selectAll = prefs.isSelectAllLocations(currentVendor)
         val activeSelected = getSelectedServers()
         if (selectAll) {
-            tvActiveFilter = LocationRegionFilter.ALL
+            activeQuickFilter = LocationRegionFilter.ALL
         }
 
         binding.tvLocationsSummary.text = if (selectAll) {
@@ -941,8 +1085,9 @@ class MainActivity : AppCompatActivity() {
             val count = if (selectAll) total else activeSelected.size
             binding.btnStartStop.text = "Start Test ($count)"
         }
-        updateTvFilterButtons()
-        if (isTvMode) renderTvDashboard(TestRunnerRepository.snapshot.value)
+        updateQuickFilterButtons()
+        val snap = TestRunnerRepository.snapshot.value
+        if (isTvMode) renderTvDashboard(snap) else renderPhoneWorldMap(snap)
     }
 
     private fun updateVendorStatusLabel() {
@@ -1150,11 +1295,11 @@ class MainActivity : AppCompatActivity() {
                 if (dialogServers.isNotEmpty() && workingSelection.size == dialogServers.size) {
                     prefs.setSelectAllLocations(dialogVendor, true)
                     prefs.setSelectedServerIds(dialogVendor, emptySet())
-                    tvActiveFilter = LocationRegionFilter.ALL
+                    activeQuickFilter = LocationRegionFilter.ALL
                 } else {
                     prefs.setSelectAllLocations(dialogVendor, false)
                     prefs.setSelectedServerIds(dialogVendor, workingSelection.toSet())
-                    tvActiveFilter = null
+                    activeQuickFilter = null
                 }
                 if (dialogVendor != currentVendor) {
                     selectVendor(dialogVendor, savePrevious = true, forceRefreshApi = false)
@@ -1231,6 +1376,7 @@ class MainActivity : AppCompatActivity() {
             "Results ($passCount working • $testedCount/${snap.results.size})"
         }
         binding.tvResultsHeader.text = headerText
+        binding.chipFilterWorking.text = if (passCount > 0) "Working Only ($passCount)" else "Working Only"
 
         renderWorkingComparison(snap)
 
@@ -1241,6 +1387,14 @@ class MainActivity : AppCompatActivity() {
             ComparisonSortMode.HIGHEST_SPEED ->
                 compareByDescending<LocationTestResult> { it.check?.streamSpeedKbps ?: 0 }
                     .thenBy { it.check?.streamTtfbMs ?: Long.MAX_VALUE }
+            ComparisonSortMode.LOWEST_LOAD ->
+                compareBy<LocationTestResult> { res ->
+                    res.server?.let { srv ->
+                        if (srv.vendor == VpnVendor.CUSTOM && srv.load <= 0) Int.MAX_VALUE else srv.load
+                    } ?: Int.MAX_VALUE
+                }
+                    .thenBy { it.check?.streamTtfbMs ?: Long.MAX_VALUE }
+                    .thenByDescending { it.check?.streamSpeedKbps ?: 0 }
         }
 
         val baseList = if (showWorkingOnly) {
@@ -1271,6 +1425,45 @@ class MainActivity : AppCompatActivity() {
 
         if (isTvMode) {
             renderTvDashboard(snap)
+        } else {
+            renderPhoneWorldMap(snap)
+        }
+    }
+
+    private fun renderPhoneWorldMap(snap: RunnerSnapshot) {
+        if (isTvMode) return
+        val selectedServers = getSelectedServers()
+        val hasLocations = snap.results.isNotEmpty() || selectedServers.isNotEmpty()
+        binding.cardPhoneWorldMap.visibility = if (hasLocations) View.VISIBLE else View.GONE
+        if (!hasLocations) return
+
+        val pins = if (snap.results.isNotEmpty()) {
+            GeoLocationLookup.buildPinsFromResults(snap.results)
+        } else {
+            GeoLocationLookup.buildQueuedPinsFromServers(selectedServers)
+        }
+        val testingCount = pins.count { it.status == MapPinStatus.TESTING }
+        val workingCount = pins.count { it.status == MapPinStatus.WORKING }
+        val queuedCount = pins.count { it.status == MapPinStatus.QUEUED }
+        val failedCount = pins.count { it.status == MapPinStatus.FAILED }
+
+        binding.tvPhoneMapTitle.text = if (!isPhoneMapExpanded) {
+            "Global Test Map  •  $workingCount working, $queuedCount queued"
+        } else if (snap.isRunning) {
+            "Global Test Map  •  Live"
+        } else {
+            "Global Test Map (${pins.size} locations)"
+        }
+
+        binding.llPhoneMapContent.visibility = if (isPhoneMapExpanded) View.VISIBLE else View.GONE
+        binding.tvPhoneMapToggle.text = if (isPhoneMapExpanded) "Hide \u25B4" else "Show \u25BE"
+
+        if (isPhoneMapExpanded) {
+            binding.phoneWorldMapView.setPins(pins)
+            binding.tvPhoneMapLegendTesting.text = "\u25CF Test: $testingCount"
+            binding.tvPhoneMapLegendWorking.text = "\u25CF Work: $workingCount"
+            binding.tvPhoneMapLegendQueued.text = "\u25CF Queue: $queuedCount"
+            binding.tvPhoneMapLegendFailed.text = "\u25CF Fail: $failedCount"
         }
     }
 
@@ -1353,7 +1546,6 @@ class MainActivity : AppCompatActivity() {
         selectedServers: List<VpnServer>
     ) {
         val tv = binding.tvDashboard
-        val dp = resources.displayMetrics.density
 
         val graphSummary = WorkingComparisonHelper.buildForGraph(
             results = snap.results,
@@ -1396,10 +1588,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        val hasActiveTesting = otherItems.any {
-            it.status == TestStatus.CONNECTING_VPN || it.status == TestStatus.TESTING_STREAM
-        }
-
         tv.tvTvCombinedTitle.text = if (workingPairs.isNotEmpty()) {
             "Locations (${workingPairs.size} working)"
         } else if (snap.results.isNotEmpty()) {
@@ -1408,125 +1596,58 @@ class MainActivity : AppCompatActivity() {
             "Locations (${selectedServers.size} ready)"
         }
 
-        val footerExtraH = if (tv.tvTvCombinedOverflow.visibility == View.VISIBLE) {
-            tv.tvTvCombinedOverflow.height + (3f * dp).toInt()
-        } else {
-            0
-        }
-        val availableH = when {
-            tv.llTvCombinedBody.height > 0 -> tv.llTvCombinedBody.height + footerExtraH
-            lastTvCombinedBodyHeightPx > 0 -> lastTvCombinedBodyHeightPx
-            else -> (240f * dp).toInt()
-        }
-        val plan = TvCombinedCardLayoutPlanner.computePlan(
-            availableHeightPx = availableH,
-            workingCount = workingPairs.size,
-            otherCount = otherItems.size,
-            workingRowHeightPx = (42f * dp).toInt(),
-            pillRowHeightPx = (30f * dp).toInt(),
-            footerHeightPx = (18f * dp).toInt(),
-            pillColumns = 2,
-            hasActiveTestingInOther = hasActiveTesting
-        )
-
-        val container = tv.llTvCombinedBody
-        container.removeAllViews()
-        val inflater = LayoutInflater.from(this)
-
-        // 1. Top: Working locations with Flag + City and Latency/Speed bars
-        val visibleWorking = workingPairs.take(plan.visibleWorkingCount)
-        val maxLatencyMs = (visibleWorking.maxOfOrNull { it.first.latencyMs } ?: 1L).coerceAtLeast(1L)
-        for ((row, result) in visibleWorking) {
-            val rowView = inflater.inflate(R.layout.item_tv_working_bar, container, false)
-            rowView.findViewById<TextView>(R.id.tvTvWorkFlagCity).text =
-                GeoLocationLookup.formatFlagAndCity(result.server, result.location)
-
-            val latBar = rowView.findViewById<LinearProgressIndicator>(R.id.barTvWorkLatency)
-            val latPct = ((row.latencyMs.toDouble() / maxLatencyMs.toDouble()) * 100.0).toInt().coerceIn(8, 100)
-            latBar.progress = latPct
-            val latColor = when {
-                row.latencyScorePercent >= 75 -> Color.parseColor("#34D399")
-                row.latencyScorePercent >= 45 -> Color.parseColor("#FBBF24")
-                else -> Color.parseColor("#FB7185")
+        val maxLatencyMs = (workingPairs.maxOfOrNull { it.first.latencyMs } ?: 1L).coerceAtLeast(1L)
+        val entries = buildList<TvLocationCardEntry>(workingPairs.size + otherItems.size) {
+            for ((row, result) in workingPairs) {
+                val key = result.server?.id ?: result.location
+                add(
+                    TvLocationCardEntry.Working(
+                        id = key,
+                        pinId = key,
+                        row = row,
+                        result = result,
+                        maxLatencyMs = maxLatencyMs
+                    )
+                )
             }
-            latBar.setIndicatorColor(latColor)
-            rowView.findViewById<TextView>(R.id.tvTvWorkLatencyVal).text = "${row.latencyMs}ms"
-
-            val spdBar = rowView.findViewById<LinearProgressIndicator>(R.id.barTvWorkSpeed)
-            spdBar.progress = row.speedPercentOfMax.coerceIn(6, 100)
-            rowView.findViewById<TextView>(R.id.tvTvWorkSpeedVal).text = if (row.speedKbps >= 1000) {
-                String.format(Locale.US, "%.1fM", row.speedKbps / 1000.0)
-            } else {
-                "${row.speedKbps}k"
+            for (item in otherItems) {
+                val key = item.server?.id ?: item.location
+                add(
+                    TvLocationCardEntry.Pill(
+                        id = key,
+                        pinId = key,
+                        result = item
+                    )
+                )
             }
-
-            rowView.setOnClickListener { showTvLocationDetailsDialog(result) }
-            container.addView(rowView)
         }
 
-        // 2. Below: Non-working locations (Testing -> Failed -> Queued) in compact 2-column Flag + City pills
-        val visibleOther = otherItems.take(plan.visibleOtherCount)
-        val gapPx = (5f * dp).toInt()
-        val rowMarginBottomPx = (4f * dp).toInt()
-        var idx = 0
-        while (idx < visibleOther.size) {
-            val rowLayout = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply {
-                    bottomMargin = rowMarginBottomPx
-                }
-            }
-
-            for (col in 0 until 2) {
-                val itemIdx = idx + col
-                if (itemIdx < visibleOther.size) {
-                    val item = visibleOther[itemIdx]
-                    val pill = inflater.inflate(R.layout.item_tv_location_pill, rowLayout, false) as MaterialCardView
-                    val lp = pill.layoutParams as LinearLayout.LayoutParams
-                    if (col == 0) lp.marginEnd = gapPx
-                    pill.layoutParams = lp
-
-                    val tvLabel = pill.findViewById<TextView>(R.id.tvTvPillFlagCity)
-                    tvLabel.text = GeoLocationLookup.formatFlagAndCity(item.server, item.location)
-
-                    val (bgHex, strokeHex, textHex) = when (item.status) {
-                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM ->
-                            Triple("#2A2110", "#FBBF24", "#FEF3C7")
-                        TestStatus.PLAYLIST_ONLY_OK ->
-                            Triple("#262012", "#D29922", "#FDE68A")
-                        TestStatus.FAIL, TestStatus.VPN_ERROR ->
-                            Triple("#241417", "#F85149", "#FCA5A5")
-                        else ->
-                            Triple("#121D2C", "#3B82F6", "#BFDBFE")
-                    }
-                    pill.setCardBackgroundColor(Color.parseColor(bgHex))
-                    pill.strokeColor = Color.parseColor(strokeHex)
-                    tvLabel.setTextColor(Color.parseColor(textHex))
-                    pill.setOnClickListener { showTvLocationDetailsDialog(item) }
-                    rowLayout.addView(pill)
-                } else {
-                    val spacer = View(this).apply {
-                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
-                    }
-                    rowLayout.addView(spacer)
-                }
-            }
-            container.addView(rowLayout)
-            idx += 2
-        }
-
-        if (plan.totalHidden > 0) {
-            tv.tvTvCombinedOverflow.visibility = View.VISIBLE
-            tv.tvTvCombinedOverflow.text = "+${plan.totalHidden} more on map • Click any flag for IP & Connect"
-        } else {
-            tv.tvTvCombinedOverflow.visibility = View.GONE
+        tvLocationsAdapter?.submitList(entries) {
+            tv.rvTvCombinedLocations.post { updateTvCombinedFooter() }
         }
     }
 
-    private fun showTvLocationDetailsDialog(item: LocationTestResult) {
+    private fun updateTvCombinedFooter() {
+        if (!isTvMode) return
+        val tv = binding.tvDashboard
+        val total = tvLocationsAdapter?.itemCount ?: 0
+        val lm = tvLocationsLayoutManager
+        val first = lm?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        val last = lm?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        if (total == 0) {
+            tv.tvTvCombinedOverflow.text = TvCombinedCardLayoutPlanner.formatNavigationStatus(0, 0, 0)
+            return
+        }
+        val safeFirst = if (first == RecyclerView.NO_POSITION) 0 else first
+        val safeLast = if (last == RecyclerView.NO_POSITION) (total - 1) else last
+        tv.tvTvCombinedOverflow.text = TvCombinedCardLayoutPlanner.formatNavigationStatus(
+            firstVisibleIndex = safeFirst,
+            lastVisibleIndex = safeLast,
+            totalCount = total
+        )
+    }
+
+    private fun showLocationDetailsDialog(item: LocationTestResult) {
         val flagAndCity = GeoLocationLookup.formatFlagAndCity(item.server, item.location)
         val statusLabel = when (item.status) {
             TestStatus.PASS -> "WORKING"
@@ -1543,7 +1664,8 @@ class MainActivity : AppCompatActivity() {
             appendLine("Status: $statusLabel")
             item.server?.let { srv ->
                 appendLine("Location: ${srv.displayName()} (${srv.vendor.displayName})")
-                appendLine("Server: ${srv.endpointHost}${if (srv.load > 0) " • Load ${srv.load}%" else ""}")
+                val loadText = if (srv.vendor == VpnVendor.CUSTOM && srv.load <= 0) "" else " • Load ${srv.load}%"
+                appendLine("Server: ${srv.endpointHost}$loadText")
             }
             appendLine("Exit IP: ${item.exitIp?.shortLabel() ?: "Not checked yet"}")
             val c = item.check
@@ -1609,11 +1731,14 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.cardWorkingComparison.visibility = View.VISIBLE
-        binding.tvComparisonTitle.text = "Latency & Speed (${summary.rows.size} working)"
+        binding.tvComparisonTitle.text = "Latency, Speed & Load (${summary.rows.size} working)"
         binding.tvComparisonHighlights.text = buildString {
-            append("\u26A1 Lowest latency: ${summary.lowestLatency.location} (${summary.lowestLatency.latencyMs}ms)")
-            append("\n\uD83D\uDE80 Highest speed: ${summary.highestSpeed.location} (${summary.highestSpeed.speedKbps} kbps)")
-            append(" • Tap any row to connect")
+            append("\u26A1 Lowest latency: ${GeoLocationLookup.formatFlagAndCity(summary.lowestLatency.server, summary.lowestLatency.location)} (${summary.lowestLatency.latencyMs}ms)")
+            append("\n\uD83D\uDE80 Highest speed: ${GeoLocationLookup.formatFlagAndCity(summary.highestSpeed.server, summary.highestSpeed.location)} (${summary.highestSpeed.speedKbps} kbps)")
+            summary.lowestLoad?.let { bestLoad ->
+                append("\n\uD83D\uDCCA Lowest load: ${GeoLocationLookup.formatFlagAndCity(bestLoad.server, bestLoad.location)} (${bestLoad.serverLoadPercent}%)")
+            }
+            append(" • Tap any row for IP & Connect")
         }
         binding.graphPhoneWorking.setData(summary.rows, maxRows = 6)
 
@@ -1624,18 +1749,25 @@ class MainActivity : AppCompatActivity() {
             summary.rows.take(maxCollapsedRows)
         }
 
+        val workingByKey = snap.results
+            .filter { it.status == TestStatus.PASS }
+            .associateBy { it.server?.id ?: it.location }
+
         val container = binding.llComparisonRows
         container.removeAllViews()
         val inflater = LayoutInflater.from(this)
         for (row in visibleRows) {
             val rowView = inflater.inflate(R.layout.item_working_comparison, container, false)
             rowView.findViewById<TextView>(R.id.tvCompRank).text = "#${row.rank}"
-            rowView.findViewById<TextView>(R.id.tvCompLocation).text = row.location
+            val flag = GeoLocationLookup.resolveCountryFlag(row.server, row.location)
+            rowView.findViewById<TextView>(R.id.tvCompLocation).text =
+                if (flag.isNotBlank()) "$flag ${row.location}" else row.location
 
             val tvBadges = rowView.findViewById<TextView>(R.id.tvCompBadges)
             val badges = buildList {
-                if (row.isLowestLatency) add("\u26A1 Lowest ms")
-                if (row.isHighestSpeed) add("\uD83D\uDE80 Fastest")
+                if (row.isLowestLatency) add("\u26A1 Low ms")
+                if (row.isHighestSpeed) add("\uD83D\uDE80 Fast")
+                if (row.isLowestLoad) add("\uD83D\uDCCA Low load")
             }
             if (badges.isNotEmpty()) {
                 tvBadges.text = badges.joinToString(" • ")
@@ -1644,8 +1776,7 @@ class MainActivity : AppCompatActivity() {
                 tvBadges.visibility = View.GONE
             }
 
-            rowView.findViewById<TextView>(R.id.tvCompLatency).text =
-                "Latency: ${WorkingComparisonHelper.formatLatencyLabel(row)}"
+            rowView.findViewById<TextView>(R.id.tvCompLatency).text = "Lat: ${row.latencyMs}ms"
             val barLatency = rowView.findViewById<LinearProgressIndicator>(R.id.barCompLatency)
             barLatency.progress = row.latencyScorePercent
             val latencyColorRes = when {
@@ -1655,14 +1786,41 @@ class MainActivity : AppCompatActivity() {
             }
             barLatency.setIndicatorColor(ContextCompat.getColor(this, latencyColorRes))
 
-            rowView.findViewById<TextView>(R.id.tvCompSpeed).text =
-                "Speed: ${WorkingComparisonHelper.formatSpeedLabel(row)}"
+            val speedCompact = if (row.speedKbps >= 1000) {
+                String.format(Locale.US, "%.1fM", row.speedKbps / 1000.0)
+            } else {
+                "${row.speedKbps}k"
+            }
+            rowView.findViewById<TextView>(R.id.tvCompSpeed).text = "Spd: $speedCompact"
             rowView.findViewById<LinearProgressIndicator>(R.id.barCompSpeed).progress =
                 row.speedPercentOfMax
 
-            val server = row.server
-            if (server != null) {
-                rowView.setOnClickListener { connectToVpnServer(server) }
+            val loadPct = row.serverLoadPercent
+            val tvLoad = rowView.findViewById<TextView>(R.id.tvCompLoad)
+            val barLoad = rowView.findViewById<LinearProgressIndicator>(R.id.barCompLoad)
+            if (loadPct != null) {
+                tvLoad.text = "Load: $loadPct%"
+                barLoad.progress = loadPct.coerceIn(5, 100)
+                val loadColor = when {
+                    loadPct <= 40 -> Color.parseColor("#A78BFA")
+                    loadPct <= 75 -> Color.parseColor("#F59E0B")
+                    else -> Color.parseColor("#F85149")
+                }
+                barLoad.setIndicatorColor(loadColor)
+            } else {
+                tvLoad.text = "Load: --"
+                barLoad.progress = 0
+            }
+
+            val matchedResult = workingByKey[row.server?.id ?: row.location]
+                ?: snap.results.firstOrNull {
+                    it.status == TestStatus.PASS &&
+                        (it.server?.displayName() == row.location || it.location == row.location)
+                }
+            if (matchedResult != null) {
+                rowView.setOnClickListener { showLocationDetailsDialog(matchedResult) }
+            } else if (row.server != null) {
+                rowView.setOnClickListener { connectToVpnServer(row.server) }
             }
             container.addView(rowView)
         }

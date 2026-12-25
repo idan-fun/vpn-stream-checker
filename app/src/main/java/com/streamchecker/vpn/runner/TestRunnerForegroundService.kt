@@ -361,13 +361,12 @@ class TestRunnerForegroundService : Service() {
                 "${vendor.displayName} catalog ready: ${allServers.size} total; testing ${targetServers.size} location(s)"
             )
 
-            var previousIp: String? = null
             val initialIpJob = async(Dispatchers.IO) { ipChecker.fetchExitIp()?.ip }
             // Pre-resolve the first server hostname while fetching initial IP
             val initialDnsJob = async(Dispatchers.IO) {
                 targetServers.firstOrNull()?.let { WireGuardVpnManager.prefetchHostDns(it.endpointHost) }
             }
-            previousIp = withTimeoutOrNull(2_000L) { initialIpJob.await() }
+            var previousIp: String? = withTimeoutOrNull(2_000L) { initialIpJob.await() }
             initialDnsJob.join()
             ipChecker.evictConnections()
 

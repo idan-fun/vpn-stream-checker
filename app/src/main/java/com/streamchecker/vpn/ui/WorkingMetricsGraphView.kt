@@ -11,9 +11,9 @@ import java.util.Locale
 import kotlin.math.max
 
 /**
- * Custom dark-theme graphical chart plotting Latency (ms) and Download Speed (Mbps / kbps)
- * side-by-side for working VPN locations. Designed for effortless legibility on Google TV,
- * tablets, and phones.
+ * Custom dark-theme graphical chart plotting Latency (ms), Download Speed (Mbps / kbps),
+ * and Server Load (%) side-by-side for working VPN locations. Designed for effortless legibility
+ * on Google TV, tablets, and phones.
  */
 class WorkingMetricsGraphView @JvmOverloads constructor(
     context: Context,
@@ -62,6 +62,18 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
         color = Color.parseColor("#FB7185")
         style = Paint.Style.FILL
     }
+    private val loadLowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#A78BFA")
+        style = Paint.Style.FILL
+    }
+    private val loadMedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F59E0B")
+        style = Paint.Style.FILL
+    }
+    private val loadHighPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F85149")
+        style = Paint.Style.FILL
+    }
 
     private val legendDotLatencyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#34D399")
@@ -71,9 +83,13 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
         color = Color.parseColor("#22D3EE")
         style = Paint.Style.FILL
     }
+    private val legendDotLoadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#A78BFA")
+        style = Paint.Style.FILL
+    }
     private val legendTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#9FB0C2")
-        textSize = 10f * density
+        textSize = 9.5f * density
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#F0F6FC")
@@ -82,12 +98,17 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
     }
     private val valueLatencyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#A7F3D0")
-        textSize = 9.5f * density
+        textSize = 9f * density
         isFakeBoldText = true
     }
     private val valueSpeedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#A5F3FC")
-        textSize = 9.5f * density
+        textSize = 9f * density
+        isFakeBoldText = true
+    }
+    private val valueLoadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#DDD6FE")
+        textSize = 9f * density
         isFakeBoldText = true
     }
     private val emptyTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -109,7 +130,7 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
             (92f * density).toInt()
         } else {
             val headerH = 26f * density
-            val rowH = 34f * density
+            val rowH = 44f * density
             val padV = 16f * density
             (headerH + rows.size * rowH + padV).toInt()
         }
@@ -132,23 +153,31 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
         val padH = 10f * density
         val padTop = 8f * density
 
-        // Legend row
+        // Compact 3-metric legend row (adapts to narrow 360dp phones without clipping)
         val legendY = padTop + 11f * density
-        val dotR = 3.6f * density
-        canvas.drawCircle(padH + dotR, legendY - 3.2f * density, dotR, legendDotLatencyPaint)
-        val latLegend = "Latency (ms, lower=better)"
-        canvas.drawText(latLegend, padH + dotR * 2 + 4f * density, legendY, legendTextPaint)
-
-        val secondStart = padH + dotR * 2 + 4f * density + legendTextPaint.measureText(latLegend) + 12f * density
-        val speedLegend = "Speed (higher=better)"
-        if (secondStart + dotR * 2 + legendTextPaint.measureText(speedLegend) < w - padH) {
-            canvas.drawCircle(secondStart + dotR, legendY - 3.2f * density, dotR, legendDotSpeedPaint)
-            canvas.drawText(speedLegend, secondStart + dotR * 2 + 4f * density, legendY, legendTextPaint)
+        val dotR = 3.4f * density
+        val legendItems = listOf(
+            Triple(legendDotLatencyPaint, "Latency (ms)", "Latency"),
+            Triple(legendDotSpeedPaint, "Speed (Mbps)", "Speed"),
+            Triple(legendDotLoadPaint, "Load (%)", "Load")
+        )
+        val useLongLabels = legendItems.sumOf {
+            (dotR * 2 + 4f * density + legendTextPaint.measureText(it.second) + 12f * density).toDouble()
+        } <= (w - padH * 2)
+        var lx = padH
+        for ((dotPaint, longText, shortText) in legendItems) {
+            val txt = if (useLongLabels) longText else shortText
+            val itemW = dotR * 2 + 4f * density + legendTextPaint.measureText(txt)
+            if (lx + itemW <= w - padH + 2f * density) {
+                canvas.drawCircle(lx + dotR, legendY - 3f * density, dotR, dotPaint)
+                canvas.drawText(txt, lx + dotR * 2 + 4f * density, legendY, legendTextPaint)
+                lx += itemW + 10f * density
+            }
         }
 
         if (rows.isEmpty()) {
             canvas.drawText(
-                "Working locations will plot latency & speed bars here",
+                "Working locations will plot latency, speed & load bars here",
                 w / 2f,
                 h / 2f + 10f * density,
                 emptyTextPaint
@@ -157,8 +186,8 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
         }
 
         val chartTop = padTop + 22f * density
-        val labelWidth = (w * 0.34f).coerceIn(88f * density, 150f * density)
-        val valueColWidth = 58f * density
+        val labelWidth = (w * 0.36f).coerceIn(92f * density, 152f * density)
+        val valueColWidth = 50f * density
         val barLeft = padH + labelWidth + 6f * density
         val barRight = (w - padH - valueColWidth - 4f * density).coerceAtLeast(barLeft + 40f * density)
         val barMaxW = (barRight - barLeft).coerceAtLeast(30f * density)
@@ -172,28 +201,25 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
 
         val maxLatency = max(1L, rows.maxOf { it.latencyMs }).toFloat()
         val maxSpeed = max(1, rows.maxOf { it.speedKbps }).toFloat()
-        val rowHeight = ((chartBottom - chartTop) / rows.size).coerceAtLeast(28f * density)
-        val barHeight = (rowHeight * 0.28f).coerceIn(6f * density, 10f * density)
-        val barGap = 3.5f * density
+        val rowHeight = ((chartBottom - chartTop) / rows.size).coerceAtLeast(38f * density)
+        val barHeight = (rowHeight * 0.19f).coerceIn(5.5f * density, 8f * density)
+        val barGap = 3f * density
         val barCorner = barHeight / 2f
 
         for ((index, row) in rows.withIndex()) {
             val rowTop = chartTop + index * rowHeight
             val centerY = rowTop + rowHeight / 2f
 
-            // Location label (trimmed to fit column)
-            val prefix = when {
-                row.isLowestLatency && row.isHighestSpeed -> "\u26A1 "
-                row.isLowestLatency -> "\u26A1 "
-                row.isHighestSpeed -> "\uD83D\uDE80 "
-                else -> "#${row.rank} "
-            }
-            val rawLabel = prefix + compactLocationName(row)
+            // Flag + City location label
+            val rawLabel = GeoLocationLookup.formatFlagAndCity(row.server, row.location)
             val fittedLabel = ellipsizeText(rawLabel, labelPaint, labelWidth)
             canvas.drawText(fittedLabel, padH, centerY + labelPaint.textSize * 0.35f, labelPaint)
 
-            // Upper bar: Latency (shorter bar = lower latency, colored by score)
-            val latTop = centerY - barHeight - barGap / 2f
+            val totalBarsH = barHeight * 3f + barGap * 2f
+            val firstBarTop = centerY - totalBarsH / 2f
+
+            // 1. Latency bar (lower = better)
+            val latTop = firstBarTop
             barRect.set(barLeft, latTop, barRight, latTop + barHeight)
             canvas.drawRoundRect(barRect, barCorner, barCorner, trackPaint)
 
@@ -205,31 +231,37 @@ class WorkingMetricsGraphView @JvmOverloads constructor(
             }
             barRect.set(barLeft, latTop, barLeft + barMaxW * latFrac, latTop + barHeight)
             canvas.drawRoundRect(barRect, barCorner, barCorner, latPaint)
+            canvas.drawText("${row.latencyMs}ms", barRight + 5f * density, latTop + barHeight + 0.5f * density, valueLatencyPaint)
 
-            val latText = "${row.latencyMs}ms"
-            canvas.drawText(latText, barRight + 5f * density, latTop + barHeight - 0.5f * density, valueLatencyPaint)
-
-            // Lower bar: Speed (longer bar = faster speed)
-            val spdTop = centerY + barGap / 2f
+            // 2. Speed bar (higher = better)
+            val spdTop = latTop + barHeight + barGap
             barRect.set(barLeft, spdTop, barRight, spdTop + barHeight)
             canvas.drawRoundRect(barRect, barCorner, barCorner, trackPaint)
 
             val spdFrac = if (row.speedKbps <= 0) 0.04f else (row.speedKbps.toFloat() / maxSpeed).coerceIn(0.08f, 1f)
             barRect.set(barLeft, spdTop, barLeft + barMaxW * spdFrac, spdTop + barHeight)
             canvas.drawRoundRect(barRect, barCorner, barCorner, speedBarPaint)
+            canvas.drawText(formatCompactSpeed(row.speedKbps), barRight + 5f * density, spdTop + barHeight + 0.5f * density, valueSpeedPaint)
 
-            val spdText = formatCompactSpeed(row.speedKbps)
-            canvas.drawText(spdText, barRight + 5f * density, spdTop + barHeight - 0.5f * density, valueSpeedPaint)
-        }
-    }
+            // 3. Server Load bar (0-100%, lower = better)
+            val loadTop = spdTop + barHeight + barGap
+            barRect.set(barLeft, loadTop, barRight, loadTop + barHeight)
+            canvas.drawRoundRect(barRect, barCorner, barCorner, trackPaint)
 
-    private fun compactLocationName(row: WorkingComparisonRow): String {
-        val srv = row.server ?: return row.location
-        val cc = srv.countryCode.trim().uppercase()
-        return when {
-            srv.city.isNotBlank() && cc.isNotBlank() -> "$cc ${srv.city}"
-            srv.city.isNotBlank() -> srv.city
-            else -> srv.country.ifBlank { row.location }
+            val loadPct = row.serverLoadPercent
+            if (loadPct != null) {
+                val loadFrac = (loadPct / 100f).coerceIn(0.06f, 1f)
+                val loadPaint = when {
+                    loadPct <= 40 -> loadLowPaint
+                    loadPct <= 75 -> loadMedPaint
+                    else -> loadHighPaint
+                }
+                barRect.set(barLeft, loadTop, barLeft + barMaxW * loadFrac, loadTop + barHeight)
+                canvas.drawRoundRect(barRect, barCorner, barCorner, loadPaint)
+                canvas.drawText("$loadPct%", barRight + 5f * density, loadTop + barHeight + 0.5f * density, valueLoadPaint)
+            } else {
+                canvas.drawText("--", barRight + 5f * density, loadTop + barHeight + 0.5f * density, valueLoadPaint)
+            }
         }
     }
 

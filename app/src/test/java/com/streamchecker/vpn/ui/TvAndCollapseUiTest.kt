@@ -184,4 +184,29 @@ class TvAndCollapseUiTest {
         val totalHeight = tight.visibleWorkingCount * 42 + otherRows * 30 + 18
         assertTrue("Expected totalHeight=$totalHeight <= 220", totalHeight <= 220)
     }
+
+    @Test
+    fun tvLocationsNavigationStatusReflectsScrollBounds() {
+        assertTrue(
+            TvCombinedCardLayoutPlanner.formatNavigationStatus(0, 0, 0)
+                .contains("Select a filter")
+        )
+        assertTrue(
+            TvCombinedCardLayoutPlanner.formatNavigationStatus(0, 5, 6)
+                .contains("Click any flag")
+        )
+        val topMoreBelow = TvCombinedCardLayoutPlanner.formatNavigationStatus(0, 7, 30)
+        assertTrue(topMoreBelow.contains("1\u20138 of 30"))
+        assertTrue(topMoreBelow.contains("\u25BC"))
+        assertFalse(topMoreBelow.contains("\u25B2"))
+
+        val middleBoth = TvCombinedCardLayoutPlanner.formatNavigationStatus(6, 13, 30)
+        assertTrue(middleBoth.contains("7\u201314 of 30"))
+        assertTrue(middleBoth.contains("\u25B2\u25BC"))
+
+        val atBottom = TvCombinedCardLayoutPlanner.formatNavigationStatus(22, 29, 30)
+        assertTrue(atBottom.contains("23\u201330 of 30"))
+        assertTrue(atBottom.contains("\u25B2"))
+        assertFalse(atBottom.contains("\u25BC"))
+    }
 }

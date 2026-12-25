@@ -120,4 +120,40 @@ class WorkingComparisonHelperTest {
         assertTrue(report.contains("Lowest Latency: Germany — Frankfurt (150ms)"))
         assertTrue(report.contains("Highest Speed:  Netherlands — Amsterdam (4800 kbps)"))
     }
+
+    @Test
+    fun comparesAndSortsByServerLoadAndHandlesCustomWithoutLoad() {
+        fun makeWithLoad(id: String, country: String, city: String, load: Int, ttfb: Long, spd: Int, vendor: VpnVendor = VpnVendor.SURFSHARK): LocationTestResult {
+            val base = makeResult(id, country, city, TestStatus.PASS, ttfb, spd)
+            return base.copy(server = base.server!!.copy(load = load, vendor = vendor))
+        }
+
+        val results = listOf(
+            makeWithLoad("de-fra", "Germany", "Frankfurt", load = 68, ttfb = 150L, spd = 3200),
+            makeWithLoad("nl-ams", "Netherlands", "Amsterdam", load = 18, ttfb = 210L, spd = 4500),
+            makeWithLoad("us-nyc", "United States", "New York", load = 42, ttfb = 310L, spd = 2900),
+            makeWithLoad("custom-1", "Custom", "Home", load = 0, ttfb = 180L, spd = 3000, vendor = VpnVendor.CUSTOM)
+        )
+
+        val byLoad = WorkingComparisonHelper.build(
+            results = results,
+            stopOnFirstWorking = false,
+            sortMode = ComparisonSortMode.LOWEST_LOAD
+        )!!
+
+        assertEquals(
+            listOf("Netherlands — Amsterdam", "United States — New York", "Germany — Frankfurt", "Custom — Home"),
+            byLoad.rows.map { it.location }
+        )
+        assertEquals(18, byLoad.lowestLoad?.serverLoadPercent)
+        assertTrue(byLoad.rows[0].isLowestLoad)
+        assertEquals("18% (Best)", WorkingComparisonHelper.formatLoadLabel(byLoad.rows[0]))
+        assertEquals("42%", WorkingComparisonHelper.formatLoadLabel(byLoad.rows[1]))
+        assertEquals(null, byLoad.rows[3].serverLoadPercent)
+        assertEquals("N/A", WorkingComparisonHelper.formatLoadLabel(byLoad.rows[3]))
+
+        val report = WorkingComparisonHelper.formatTextReport(byLoad)
+        assertTrue(report.contains("Lowest Load:    Netherlands — Amsterdam (18%)"))
+        assertTrue(report.contains("| Load 18%"))
+    }
 }

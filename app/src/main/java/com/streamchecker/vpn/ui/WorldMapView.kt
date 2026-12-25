@@ -27,6 +27,7 @@ class WorldMapView @JvmOverloads constructor(
 ) : View(context, attrs, defStyleAttr) {
 
     private var pins: List<WorldMapPin> = emptyList()
+    private var highlightedPinId: String? = null
     private var pulseFraction: Float = 0f
     private var pulseAnimator: ValueAnimator? = null
 
@@ -106,6 +107,30 @@ class WorldMapView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
 
+    private val focusRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#7CF4F4")
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f * density
+    }
+    private val focusFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#407CF4F4")
+        style = Paint.Style.FILL
+    }
+    private val focusCalloutBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#EB0F1F2E")
+        style = Paint.Style.FILL
+    }
+    private val focusCalloutBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#7CF4F4")
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * density
+    }
+    private val focusCalloutTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F0F6FC")
+        textSize = 10.5f * density
+        isFakeBoldText = true
+    }
+
     private val calloutBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#E6101B27")
         style = Paint.Style.FILL
@@ -138,6 +163,12 @@ class WorldMapView @JvmOverloads constructor(
     fun setPins(newPins: List<WorldMapPin>) {
         pins = newPins
         updatePulseAnimation()
+        invalidate()
+    }
+
+    fun setHighlightedPinId(pinId: String?) {
+        if (highlightedPinId == pinId) return
+        highlightedPinId = pinId
         invalidate()
     }
 
@@ -301,10 +332,47 @@ class WorldMapView @JvmOverloads constructor(
             drawTestingCallout(canvas, x, y, "Testing: ${pin.shortLabel}")
         }
 
+        // 6. Focused location highlight (when navigating locations on TV via D-pad)
+        val focusId = highlightedPinId
+        if (!focusId.isNullOrBlank()) {
+            val focusedPin = pins.firstOrNull { it.id == focusId }
+            if (focusedPin != null) {
+                val fx = lonToX(focusedPin.longitude)
+                val fy = latToY(focusedPin.latitude)
+                canvas.drawCircle(fx, fy, 11f * density, focusFillPaint)
+                canvas.drawCircle(fx, fy, 11f * density, focusRingPaint)
+                canvas.drawCircle(fx, fy, 4.5f * density, testingCenterPaint)
+                if (focusedPin.status != MapPinStatus.TESTING) {
+                    drawFocusedCallout(canvas, fx, fy, focusedPin.shortLabel)
+                }
+            }
+        }
+
         canvas.restore()
 
         // Outer crisp rounded border
         canvas.drawRoundRect(mapRect, cornerRadius, cornerRadius, borderPaint)
+    }
+
+    private fun drawFocusedCallout(canvas: Canvas, x: Float, y: Float, text: String) {
+        val padH = 7f * density
+        val padV = 3.5f * density
+        val textW = focusCalloutTextPaint.measureText(text)
+        val textH = focusCalloutTextPaint.textSize
+        val boxW = textW + padH * 2
+        val boxH = textH + padV * 2
+
+        var left = x - boxW / 2f
+        var top = y - boxH - 13f * density
+
+        if (left < mapRect.left + 6f * density) left = mapRect.left + 6f * density
+        if (left + boxW > mapRect.right - 6f * density) left = mapRect.right - 6f * density - boxW
+        if (top < mapRect.top + 6f * density) top = y + 14f * density
+
+        calloutRect.set(left, top, left + boxW, top + boxH)
+        canvas.drawRoundRect(calloutRect, 6f * density, 6f * density, focusCalloutBgPaint)
+        canvas.drawRoundRect(calloutRect, 6f * density, 6f * density, focusCalloutBorderPaint)
+        canvas.drawText(text, left + padH, top + padV + textH - 1.5f * density, focusCalloutTextPaint)
     }
 
     private fun drawMiniWorkingLabel(canvas: Canvas, x: Float, y: Float, text: String) {
