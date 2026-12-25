@@ -84,4 +84,4 @@ Take **at least 2 screenshots** on your Android phone (portrait `16:9` or `9:16`
    - Data Safety → No data collected or shared by the app
    - VpnService & Foreground Service declarations (use text above)
 5. Complete **Main store listing** with the copy above, `icon-512x512.png`, `feature-graphic-1024x500.png`, and 2+ phone screenshots.
-6. Upload `play-store-release/vpn-stream-checker-release.aab` (version `1.3.7`, `versionCode 21`) to **Internal testing** or **Closed testing** (14 days with 12+ testers on new personal accounts; organization accounts can publish straight to **Production**), enable **Play App Signing**, and submit for review.
+6. Upload `play-store-release/vpn-stream-checker-release.aab` (version `1.3.8`, `versionCode 22`) to **Internal testing** or **Closed testing** (14 days with 12+ testers on new personal accounts; organization accounts can publish straight to **Production**), enable **Play App Signing**, and submit for review.

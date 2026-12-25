@@ -31,6 +31,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -66,6 +67,14 @@ class TestRunnerForegroundService : Service() {
         const val EXTRA_SMART_ORDER = "smart_test_order"
         const val EXTRA_STREAM_SAMPLE_BYTES = "stream_sample_bytes"
         const val EXTRA_SINGLE_SERVER_ID = "single_server_id"
+        const val EXTRA_SINGLE_SERVER_COUNTRY = "single_server_country"
+        const val EXTRA_SINGLE_SERVER_COUNTRY_CODE = "single_server_country_code"
+        const val EXTRA_SINGLE_SERVER_CITY = "single_server_city"
+        const val EXTRA_SINGLE_SERVER_REGION = "single_server_region"
+        const val EXTRA_SINGLE_SERVER_HOST = "single_server_host"
+        const val EXTRA_SINGLE_SERVER_PORT = "single_server_port"
+        const val EXTRA_SINGLE_SERVER_PUBKEY = "single_server_pubkey"
+        const val EXTRA_SINGLE_SERVER_LOAD = "single_server_load"
 
         private const val CHANNEL_ID = "vpn_stream_checker_runner"
         private const val ALERT_CHANNEL_ID = "vpn_stream_checker_alerts"
@@ -104,14 +113,22 @@ class TestRunnerForegroundService : Service() {
             privateKey: String,
             interfaceAddress: String,
             interfaceDns: String,
-            serverId: String
+            server: VpnServer
         ): Intent = Intent(context, TestRunnerForegroundService::class.java).apply {
             action = ACTION_CONNECT_SINGLE_WG
             putExtra(EXTRA_VENDOR, vendor.name)
             putExtra(EXTRA_WG_PRIVATE_KEY, privateKey)
             putExtra(EXTRA_WG_ADDRESS, interfaceAddress)
             putExtra(EXTRA_WG_DNS, interfaceDns)
-            putExtra(EXTRA_SINGLE_SERVER_ID, serverId)
+            putExtra(EXTRA_SINGLE_SERVER_ID, server.id)
+            putExtra(EXTRA_SINGLE_SERVER_COUNTRY, server.country)
+            putExtra(EXTRA_SINGLE_SERVER_COUNTRY_CODE, server.countryCode)
+            putExtra(EXTRA_SINGLE_SERVER_CITY, server.city)
+            putExtra(EXTRA_SINGLE_SERVER_REGION, server.region)
+            putExtra(EXTRA_SINGLE_SERVER_HOST, server.endpointHost)
+            putExtra(EXTRA_SINGLE_SERVER_PORT, server.endpointPort)
+            putExtra(EXTRA_SINGLE_SERVER_PUBKEY, server.pubKey)
+            putExtra(EXTRA_SINGLE_SERVER_LOAD, server.load)
         }
 
         fun disconnectWireGuardIntent(context: Context): Intent =
@@ -137,6 +154,7 @@ class TestRunnerForegroundService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
+    private var activeJobToken: Long = 0L
     private val pausedState = MutableStateFlow(false)
     private val etaTracker = RunEtaTracker()
     private val streamTester = StreamTester()
@@ -182,7 +200,9 @@ class TestRunnerForegroundService : Service() {
 
             ACTION_STOP -> {
                 pausedState.value = false
+                activeJobToken++
                 activeJob?.cancel()
+                activeJob = null
                 TestRunnerRepository.markFinished("Stopped by user")
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -191,13 +211,21 @@ class TestRunnerForegroundService : Service() {
 
             ACTION_DISCONNECT_WG -> {
                 pausedState.value = false
-                activeJob?.cancel()
+                val myToken = ++activeJobToken
+                val prevJob = activeJob
                 startForeground(NOTIFICATION_ID, buildNotification("Disconnecting WireGuard VPN..."))
                 activeJob = serviceScope.launch {
-                    WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
-                    TestRunnerRepository.markFinished("WireGuard VPN disconnected")
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    prevJob?.cancelAndJoin()
+                    try {
+                        WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                        TestRunnerRepository.setConnectedWireGuardServer(null)
+                        TestRunnerRepository.markFinished("WireGuard VPN disconnected")
+                    } finally {
+                        if (activeJobToken == myToken) {
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                        }
+                    }
                 }
             }
 
@@ -221,8 +249,27 @@ class TestRunnerForegroundService : Service() {
                 val addr = intent.getStringExtra(EXTRA_WG_ADDRESS).orEmpty()
                 val dns = intent.getStringExtra(EXTRA_WG_DNS).orEmpty()
                 val serverId = intent.getStringExtra(EXTRA_SINGLE_SERVER_ID).orEmpty()
-                startForeground(NOTIFICATION_ID, buildNotification("Connecting WireGuard ($serverId)..."))
-                launchSingleWireGuardConnect(vendor, key, addr, dns, serverId)
+                val host = intent.getStringExtra(EXTRA_SINGLE_SERVER_HOST).orEmpty()
+                val pubKey = intent.getStringExtra(EXTRA_SINGLE_SERVER_PUBKEY).orEmpty()
+                val directServer = if (host.isNotBlank() && pubKey.isNotBlank()) {
+                    VpnServer(
+                        vendor = vendor,
+                        id = serverId.ifBlank { host },
+                        country = intent.getStringExtra(EXTRA_SINGLE_SERVER_COUNTRY).orEmpty().ifBlank { vendor.displayName },
+                        countryCode = intent.getStringExtra(EXTRA_SINGLE_SERVER_COUNTRY_CODE).orEmpty(),
+                        city = intent.getStringExtra(EXTRA_SINGLE_SERVER_CITY).orEmpty(),
+                        region = intent.getStringExtra(EXTRA_SINGLE_SERVER_REGION).orEmpty(),
+                        endpointHost = host,
+                        endpointPort = intent.getIntExtra(EXTRA_SINGLE_SERVER_PORT, vendor.defaultPort),
+                        pubKey = pubKey,
+                        load = intent.getIntExtra(EXTRA_SINGLE_SERVER_LOAD, 0)
+                    )
+                } else {
+                    null
+                }
+                val label = directServer?.displayName() ?: serverId
+                startForeground(NOTIFICATION_ID, buildNotification("Connecting WireGuard ($label)..."))
+                launchSingleWireGuardConnect(vendor, key, addr, dns, serverId, directServer)
             }
 
             ACTION_START_WIREGUARD_BATCH -> {
@@ -268,9 +315,11 @@ class TestRunnerForegroundService : Service() {
         channelFilter: String,
         sampleBytes: Int
     ) {
-        activeJob?.cancel()
+        val myToken = ++activeJobToken
+        val prevJob = activeJob
         streamTester.clearSessionCache()
         activeJob = serviceScope.launch {
+            prevJob?.cancelAndJoin()
             try {
                 val activeServer = WireGuardVpnManager.activeServer
                 val label = when {
@@ -317,12 +366,18 @@ class TestRunnerForegroundService : Service() {
                 }
                 TestRunnerRepository.markFinished(msg, if (check.overallPass) label else null)
             } catch (_: CancellationException) {
-                TestRunnerRepository.markFinished("Test cancelled")
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.markFinished("Test cancelled")
+                }
             } catch (e: Exception) {
-                TestRunnerRepository.markFinished("Error: ${e.message}")
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.markFinished("Error: ${e.message}")
+                }
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (activeJobToken == myToken) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }
@@ -332,18 +387,26 @@ class TestRunnerForegroundService : Service() {
         privateKey: String,
         interfaceAddress: String,
         interfaceDns: String,
-        serverId: String
+        serverId: String,
+        directServer: VpnServer? = null
     ) {
-        activeJob?.cancel()
+        val myToken = ++activeJobToken
+        val prevJob = activeJob
         activeJob = serviceScope.launch {
+            prevJob?.cancelAndJoin()
             try {
-                TestRunnerRepository.updateStatus("Loading ${vendor.displayName} server...")
-                val servers = catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = false)
-                val server = catalog.findServer(serverId, servers)
+                val targetName = directServer?.displayName() ?: serverId
+                TestRunnerRepository.updateStatus("Connecting VPN to $targetName...")
+                val server = directServer ?: run {
+                    val servers = catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = false)
+                    catalog.findServer(serverId, servers)
+                }
                 if (server == null) {
                     TestRunnerRepository.markFinished("No ${vendor.displayName} server matched '$serverId'")
                     return@launch
                 }
+                val label = "${vendor.displayName}: ${server.displayName()}"
+                TestRunnerRepository.updateStatus("Establishing WireGuard tunnel ($label)...")
                 val connectRes = WireGuardVpnManager.connect(
                     context = this@TestRunnerForegroundService,
                     fallbackPrivateKey = privateKey,
@@ -353,39 +416,56 @@ class TestRunnerForegroundService : Service() {
                     isFirstInRun = true
                 )
                 if (connectRes.isFailure) {
+                    TestRunnerRepository.setConnectedWireGuardServer(null)
                     TestRunnerRepository.markFinished(
                         "WireGuard connect failed: ${connectRes.exceptionOrNull()?.message}"
                     )
                     return@launch
                 }
-                val ip = waitForTunnelExitIp(previousIp = null, timeoutMs = 12_000L)
-                val label = "${vendor.displayName}: ${server.displayName()}"
                 TestRunnerRepository.setConnectedWireGuardServer(label)
+                TestRunnerRepository.updateStatus("Connected to $label — checking exit IP...")
+                ipChecker.evictConnections()
+                val ip = waitForTunnelExitIp(previousIp = null, timeoutMs = 8_000L)
                 TestRunnerRepository.markFinished(
                     "Connected to $label" + (ip?.let { " (${it.shortLabel()})" } ?: "")
                 )
+            } catch (_: CancellationException) {
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.markFinished("VPN connection cancelled")
+                }
             } catch (e: Exception) {
-                TestRunnerRepository.markFinished("Connect error: ${e.message}")
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.setConnectedWireGuardServer(null)
+                    TestRunnerRepository.markFinished("Connect error: ${e.message}")
+                }
             } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (activeJobToken == myToken) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }
 
     private fun launchWireGuardBatchTest(config: TestConfig) {
-        activeJob?.cancel()
+        val myToken = ++activeJobToken
+        val prevJob = activeJob
         streamTester.clearSessionCache()
         activeJob = serviceScope.launch {
+            prevJob?.cancelAndJoin()
             val vendor = config.vendor
             TestRunnerRepository.updateStatus("Updating live ${vendor.displayName} server list...")
 
             val allServers: List<VpnServer> = try {
                 catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = vendor.hasLiveApi)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                TestRunnerRepository.markFinished("Could not fetch ${vendor.displayName} servers: ${e.message}")
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.markFinished("Could not fetch ${vendor.displayName} servers: ${e.message}")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return@launch
             }
 
@@ -397,9 +477,11 @@ class TestRunnerForegroundService : Service() {
             }
 
             if (rawTargetServers.isEmpty()) {
-                TestRunnerRepository.markFinished("No ${vendor.displayName} servers available to test.")
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (activeJobToken == myToken) {
+                    TestRunnerRepository.markFinished("No ${vendor.displayName} servers available to test.")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
                 return@launch
             }
 
@@ -647,6 +729,7 @@ class TestRunnerForegroundService : Service() {
                 }
 
                 WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                TestRunnerRepository.setConnectedWireGuardServer(null)
 
                 val passCount = TestRunnerRepository.snapshot.value.results.count { it.status == TestStatus.PASS }
                 val summary = if (firstWorking != null) {
@@ -657,15 +740,23 @@ class TestRunnerForegroundService : Service() {
                 postResultAlert("VPN Stream Check Complete", summary)
                 TestRunnerRepository.markFinished(summary, firstWorking)
             } catch (_: CancellationException) {
-                WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
-                TestRunnerRepository.markFinished("Test stopped")
+                if (activeJobToken == myToken) {
+                    WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                    TestRunnerRepository.setConnectedWireGuardServer(null)
+                    TestRunnerRepository.markFinished("Test stopped")
+                }
             } catch (e: Exception) {
-                WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
-                TestRunnerRepository.markFinished("Runner error: ${e.message}")
+                if (activeJobToken == myToken) {
+                    WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                    TestRunnerRepository.setConnectedWireGuardServer(null)
+                    TestRunnerRepository.markFinished("Runner error: ${e.message}")
+                }
             } finally {
-                pausedState.value = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (activeJobToken == myToken) {
+                    pausedState.value = false
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
     }

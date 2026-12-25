@@ -168,7 +168,9 @@ class MainActivity : AppCompatActivity() {
             toast("Missing WireGuard private key for ${vendor.displayName}.")
             return
         }
+        val displayLabel = GeoLocationLookup.formatFlagAndCity(server, server.displayName())
         ensureVpnPermissionThen {
+            toast("Connecting VPN to $displayLabel...")
             ContextCompat.startForegroundService(
                 this,
                 TestRunnerForegroundService.connectSingleWireGuardIntent(
@@ -177,7 +179,7 @@ class MainActivity : AppCompatActivity() {
                     privateKey = key,
                     interfaceAddress = addr,
                     interfaceDns = dns,
-                    serverId = server.id
+                    server = server
                 )
             )
         }
@@ -489,21 +491,25 @@ class MainActivity : AppCompatActivity() {
             comparisonSortMode = ComparisonSortMode.BEST_OVERALL
             updateTvSortButtons()
             renderResults(TestRunnerRepository.snapshot.value)
+            tv.rvTvCombinedLocations.scrollToPosition(0)
         }
         tv.btnTvSortLatency.setOnClickListener {
             comparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
             updateTvSortButtons()
             renderResults(TestRunnerRepository.snapshot.value)
+            tv.rvTvCombinedLocations.scrollToPosition(0)
         }
         tv.btnTvSortSpeed.setOnClickListener {
             comparisonSortMode = ComparisonSortMode.HIGHEST_SPEED
             updateTvSortButtons()
             renderResults(TestRunnerRepository.snapshot.value)
+            tv.rvTvCombinedLocations.scrollToPosition(0)
         }
         tv.btnTvSortLoad.setOnClickListener {
             comparisonSortMode = ComparisonSortMode.LOWEST_LOAD
             updateTvSortButtons()
             renderResults(TestRunnerRepository.snapshot.value)
+            tv.rvTvCombinedLocations.scrollToPosition(0)
         }
 
         updateTvSortButtons()
@@ -679,6 +685,37 @@ class MainActivity : AppCompatActivity() {
         }
         return MaterialAlertDialogBuilder(this)
             .setCustomTitle(header)
+    }
+
+    private fun AlertDialog.showWithTvFocus(preferredButton: Int = AlertDialog.BUTTON_POSITIVE): AlertDialog {
+        setOnShowListener {
+            if (!isTvMode) return@setOnShowListener
+            val teal = ContextCompat.getColor(this@MainActivity, R.color.surfshark_teal)
+            val darkBg = ContextCompat.getColor(this@MainActivity, R.color.surface_dark)
+            val onPrimary = Color.parseColor("#041F20")
+            val primaryText = ContextCompat.getColor(this@MainActivity, R.color.text_primary)
+            val divider = ContextCompat.getColor(this@MainActivity, R.color.divider)
+
+            val pos = getButton(AlertDialog.BUTTON_POSITIVE)
+            val neg = getButton(AlertDialog.BUTTON_NEGATIVE)
+            val neu = getButton(AlertDialog.BUTTON_NEUTRAL)
+            (pos as? MaterialButton)?.let {
+                TvFocusStyler.styleActionButton(it, isPrimaryFilled = true, teal, teal, onPrimary)
+            }
+            (neg as? MaterialButton)?.let {
+                TvFocusStyler.styleActionButton(it, isPrimaryFilled = false, divider, darkBg, primaryText)
+            }
+            (neu as? MaterialButton)?.let {
+                TvFocusStyler.styleActionButton(it, isPrimaryFilled = false, teal, darkBg, teal)
+            }
+            val target = getButton(preferredButton)?.takeIf { it.visibility == View.VISIBLE }
+                ?: pos?.takeIf { it.visibility == View.VISIBLE }
+                ?: neg?.takeIf { it.visibility == View.VISIBLE }
+                ?: neu?.takeIf { it.visibility == View.VISIBLE }
+            target?.post { target.requestFocus() }
+        }
+        show()
+        return this
     }
 
     private fun showLogsOrReportMenu() {
@@ -1802,27 +1839,75 @@ class MainActivity : AppCompatActivity() {
             }
         }.trimEnd()
 
-        val builder = themedDialog(flagAndCity, null)
-            .setMessage(details)
-            .setNegativeButton("Close", null)
+        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_location_details, null)
+        val tvBody = dialogView.findViewById<TextView>(R.id.tvLocationDetailsBody)
+        val btnTrace = dialogView.findViewById<MaterialButton>(R.id.btnLocDialogTrace)
+        val btnClose = dialogView.findViewById<MaterialButton>(R.id.btnLocDialogClose)
+        val btnConnect = dialogView.findViewById<MaterialButton>(R.id.btnLocDialogConnect)
+
+        tvBody.text = details
+        if (isTvMode) {
+            btnTrace.text = "HTTP Trace"
+            btnConnect.text = "Connect VPN Here"
+        }
 
         val server = item.server
+        val trace = item.check?.diagnosticTrace
+        btnConnect.visibility = if (server != null) View.VISIBLE else View.GONE
+        btnTrace.visibility = if (!trace.isNullOrBlank()) View.VISIBLE else View.GONE
+
+        val dialog = themedDialog(flagAndCity, null)
+            .setView(dialogView)
+            .create()
+
+        btnClose.setOnClickListener {
+            dialog.dismiss()
+        }
         if (server != null) {
-            builder.setPositiveButton("Connect VPN Here") { _, _ ->
+            btnConnect.setOnClickListener {
+                dialog.dismiss()
                 connectToVpnServer(server)
             }
         }
-        val trace = item.check?.diagnosticTrace
         if (!trace.isNullOrBlank()) {
-            builder.setNeutralButton("HTTP Trace") { _, _ ->
+            btnTrace.setOnClickListener {
+                dialog.dismiss()
                 themedDialog("HTTP Trace — $flagAndCity", R.drawable.ic_logs)
                     .setMessage(trace)
                     .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
                     .setNegativeButton("Close", null)
-                    .show()
+                    .create()
+                    .showWithTvFocus(AlertDialog.BUTTON_NEGATIVE)
             }
         }
-        builder.show()
+
+        if (isTvMode) {
+            val teal = ContextCompat.getColor(this, R.color.surfshark_teal)
+            val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
+            val onPrimary = Color.parseColor("#041F20")
+            val primaryText = ContextCompat.getColor(this, R.color.text_primary)
+            val divider = ContextCompat.getColor(this, R.color.divider)
+
+            TvFocusStyler.styleActionButton(btnConnect, isPrimaryFilled = true, teal, teal, onPrimary)
+            TvFocusStyler.styleActionButton(btnTrace, isPrimaryFilled = false, teal, darkBg, teal)
+            TvFocusStyler.styleActionButton(btnClose, isPrimaryFilled = false, divider, darkBg, primaryText)
+
+            val visibleButtons = listOf(btnTrace, btnClose, btnConnect).filter { it.visibility == View.VISIBLE }
+            for (i in visibleButtons.indices) {
+                val cur = visibleButtons[i]
+                cur.nextFocusLeftId = visibleButtons.getOrNull(i - 1)?.id ?: cur.id
+                cur.nextFocusRightId = visibleButtons.getOrNull(i + 1)?.id ?: cur.id
+                cur.nextFocusUpId = cur.id
+                cur.nextFocusDownId = cur.id
+            }
+
+            dialog.setOnShowListener {
+                val primaryTarget = if (server != null) btnConnect else btnClose
+                primaryTarget.post { primaryTarget.requestFocus() }
+            }
+        }
+
+        dialog.show()
     }
 
     private fun renderWorkingComparison(snap: RunnerSnapshot) {
@@ -1967,7 +2052,12 @@ class MainActivity : AppCompatActivity() {
             onGranted()
         } else {
             pendingVpnAction = onGranted
-            requestVpnPermission.launch(prepIntent)
+            try {
+                requestVpnPermission.launch(prepIntent)
+            } catch (_: ActivityNotFoundException) {
+                pendingVpnAction = null
+                toast("This TV/device does not expose the Android VPN permission dialog.")
+            }
         }
     }
 

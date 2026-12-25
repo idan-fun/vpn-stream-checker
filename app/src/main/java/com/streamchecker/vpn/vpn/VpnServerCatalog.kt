@@ -62,6 +62,9 @@ class VpnServerCatalog(
 
         if (!forceRefresh) {
             memoryCache[vendor]?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+            if (context != null) {
+                loadCachedServers(context, vendor).takeIf { it.isNotEmpty() }?.let { return@withContext it }
+            }
         }
 
         try {
