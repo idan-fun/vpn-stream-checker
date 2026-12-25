@@ -9,6 +9,7 @@
     android:fillViewport="true">
 
     <LinearLayout
+        android:id="@+id/rootContainer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -30,6 +31,7 @@
                 android:src="@mipmap/ic_launcher_round" />
 
             <TextView
+                android:id="@+id/tvAppTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_marginStart="8dp"

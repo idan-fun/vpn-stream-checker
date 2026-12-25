@@ -3,16 +3,19 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/tvDashboardRoot"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginTop="10dp"
+    android:layout_height="0dp"
+    android:layout_marginTop="8dp"
+    android:layout_weight="1"
+    android:clipChildren="true"
+    android:clipToPadding="true"
     android:orientation="vertical">
 
-    <!-- Simplified TV Top Controls & Quick Location Filters -->
+    <!-- Compact TV Top Controls & Quick Location Filters -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardBackgroundColor="@color/surface_card"
-        app:cardCornerRadius="14dp"
+        app:cardCornerRadius="12dp"
         app:strokeColor="@color/divider"
         app:strokeWidth="1dp">
 
@@ -20,7 +23,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="12dp">
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="8dp">
 
             <!-- Row 1: Config Status + Easy Primary Actions -->
             <LinearLayout
@@ -32,7 +36,7 @@
                 <LinearLayout
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="12dp"
+                    android:layout_marginEnd="10dp"
                     android:layout_weight="1"
                     android:orientation="vertical">
 
@@ -44,69 +48,72 @@
                         android:maxLines="1"
                         android:text="Sync your VPN &amp; stream config from your phone to begin"
                         android:textColor="@color/text_primary"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvTvConfigDetail"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Tap 'Get Config from Phone' for effortless 4-digit PIN Wi-Fi transfer"
+                        android:text="Press 'Get Config from Phone' for effortless 4-digit PIN Wi-Fi transfer"
                         android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
+                        android:textSize="10.5sp" />
                 </LinearLayout>
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTvGetConfigFromPhone"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
+                    android:paddingHorizontal="12dp"
                     android:text="Get Config from Phone"
                     android:textColor="@color/surfshark_teal"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:textStyle="bold"
                     app:strokeColor="@color/surfshark_teal" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTvStartStop"
                     android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="8dp"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
-                    android:minWidth="132dp"
+                    android:minWidth="120dp"
+                    android:paddingHorizontal="12dp"
                     android:text="Start Test"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTvTestCurrent"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="44dp"
+                    android:layout_height="38dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
+                    android:paddingHorizontal="10dp"
                     android:text="Test Current"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     app:strokeColor="@color/divider" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTvDisconnect"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="8dp"
+                    android:layout_height="38dp"
+                    android:layout_marginStart="6dp"
                     android:insetTop="0dp"
                     android:insetBottom="0dp"
+                    android:paddingHorizontal="10dp"
                     android:text="Disconnect"
                     android:textColor="@color/status_fail"
-                    android:textSize="12sp"
+                    android:textSize="11.5sp"
                     android:visibility="gone"
                     app:strokeColor="@color/status_fail" />
             </LinearLayout>
@@ -115,7 +122,7 @@
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="6dp"
                 android:scrollbars="none">
 
                 <LinearLayout
@@ -127,144 +134,147 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="8dp"
-                        android:text="Locations:"
+                        android:layout_marginEnd="6dp"
+                        android:text="Filter:"
                         android:textColor="@color/text_secondary"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterAll"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="All"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterLastWorked"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="✓ Last Worked"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterOnePerCountry"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="1 / Country"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterEurope"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="Europe"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterAmericas"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="Americas"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterAsia"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="Asia-Pacific"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterMeAfrica"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
-                        android:layout_marginEnd="6dp"
+                        android:layout_height="32dp"
+                        android:layout_marginEnd="5dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="12dp"
+                        android:paddingHorizontal="10dp"
                         android:text="ME &amp; Africa"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvFilterMore"
                         style="@style/Widget.Material3.Button.TextButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="36dp"
+                        android:layout_height="32dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
-                        android:paddingHorizontal="10dp"
+                        android:paddingHorizontal="8dp"
                         android:text="Pick / Vendor ▾"
                         android:textColor="@color/surfshark_teal"
-                        android:textSize="12sp" />
+                        android:textSize="11sp" />
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- Main 2-Column 16:9 TV Visual Area: Earth Map (Left) + Latency/Speed Graph & Live Feed (Right) -->
+    <!-- Full-Height Zero-Scroll 2-Column TV Split: Earth Map (Left) + Unified Locations & Metrics Card (Right) -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
         android:baselineAligned="false"
+        android:clipChildren="true"
+        android:clipToPadding="true"
         android:orientation="horizontal">
 
-        <!-- Left Column: Live Earth Map Card -->
+        <!-- Left Column: Live Earth Map Card (fills exact remaining screen height) -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="10dp"
-            android:layout_weight="1.35"
+            android:layout_height="match_parent"
+            android:layout_marginEnd="8dp"
+            android:layout_weight="1.22"
             app:cardBackgroundColor="@color/surface_card"
-            app:cardCornerRadius="14dp"
+            app:cardCornerRadius="12dp"
             app:strokeColor="@color/divider"
             app:strokeWidth="1dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:orientation="vertical"
-                android:padding="12dp">
+                android:padding="10dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -277,28 +287,28 @@
                         android:layout_height="wrap_content"
                         android:text="Global Test Map"
                         android:textColor="@color/surfshark_teal"
-                        android:textSize="14sp"
+                        android:textSize="13sp"
                         android:textStyle="bold" />
 
                     <TextView
                         android:id="@+id/tvTvRunnerStatus"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="10dp"
+                        android:layout_marginStart="8dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:gravity="end"
                         android:maxLines="1"
                         android:text="Ready"
                         android:textColor="@color/text_primary"
-                        android:textSize="12sp" />
+                        android:textSize="11.5sp" />
                 </LinearLayout>
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
                     android:id="@+id/progressTvRunner"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
+                    android:layout_marginTop="5dp"
                     android:visibility="gone"
                     app:indicatorColor="@color/surfshark_teal"
                     app:trackColor="@color/divider" />
@@ -306,14 +316,15 @@
                 <com.streamchecker.vpn.ui.WorldMapView
                     android:id="@+id/worldMapView"
                     android:layout_width="match_parent"
-                    android:layout_height="260dp"
-                    android:layout_marginTop="8dp" />
+                    android:layout_height="0dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_weight="1" />
 
                 <!-- Color-Coded Status Legend -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
+                    android:layout_marginTop="6dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -324,7 +335,7 @@
                         android:layout_weight="1"
                         android:text="● Testing: 0"
                         android:textColor="#FBBF24"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -334,7 +345,7 @@
                         android:layout_weight="1"
                         android:text="● Working: 0"
                         android:textColor="#4ADE80"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -344,7 +355,7 @@
                         android:layout_weight="1"
                         android:text="● Queued: 0"
                         android:textColor="#60A5FA"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
 
                     <TextView
@@ -354,145 +365,114 @@
                         android:layout_weight="1"
                         android:text="● Failed: 0"
                         android:textColor="#F85149"
-                        android:textSize="12sp"
+                        android:textSize="11sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Right Column: Latency & Speed Graph + Live Tested Locations -->
-        <LinearLayout
+        <!-- Right Column: Single Combined Locations + Latency/Speed Card (Strictly Non-Overflowing) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/cardTvCombinedLocations"
             android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1.0"
-            android:orientation="vertical">
+            android:layout_height="match_parent"
+            android:layout_weight="1.05"
+            android:clipChildren="true"
+            android:clipToPadding="true"
+            app:cardBackgroundColor="@color/surface_card"
+            app:cardCornerRadius="12dp"
+            app:strokeColor="@color/surfshark_teal_dark"
+            app:strokeWidth="1dp">
 
-            <!-- Latency & Speed Graph Card -->
-            <com.google.android.material.card.MaterialCardView
+            <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                app:cardBackgroundColor="@color/surface_card"
-                app:cardCornerRadius="14dp"
-                app:strokeColor="@color/surfshark_teal_dark"
-                app:strokeWidth="1dp">
+                android:layout_height="match_parent"
+                android:clipChildren="true"
+                android:clipToPadding="true"
+                android:orientation="vertical"
+                android:padding="10dp">
 
+                <!-- Header Row: Title + Latency/Speed Sort Toggle -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
-
-                        <TextView
-                            android:id="@+id/tvTvGraphTitle"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:ellipsize="end"
-                            android:maxLines="1"
-                            android:text="Latency &amp; Speed Graph"
-                            android:textColor="@color/surfshark_teal"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTvSortLatency"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:layout_marginEnd="4dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="8dp"
-                            android:text="Latency"
-                            android:textSize="11sp" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/btnTvSortSpeed"
-                            style="@style/Widget.Material3.Button.OutlinedButton"
-                            android:layout_width="wrap_content"
-                            android:layout_height="30dp"
-                            android:insetTop="0dp"
-                            android:insetBottom="0dp"
-                            android:minWidth="0dp"
-                            android:paddingHorizontal="8dp"
-                            android:text="Speed"
-                            android:textSize="11sp" />
-                    </LinearLayout>
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <TextView
-                        android:id="@+id/tvTvGraphHighlights"
-                        android:layout_width="match_parent"
+                        android:id="@+id/tvTvCombinedTitle"
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="Start a test to compare working locations"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="11sp" />
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="Locations &amp; Speed"
+                        android:textColor="@color/surfshark_teal"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                    <com.streamchecker.vpn.ui.WorkingMetricsGraphView
-                        android:id="@+id/graphTvWorking"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp" />
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTvSortLatency"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:layout_marginEnd="4dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="Latency"
+                        android:textSize="10.5sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTvSortSpeed"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="28dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:paddingHorizontal="8dp"
+                        android:text="Speed"
+                        android:textSize="10.5sp" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
 
-            <!-- Compact Live Location Test Results Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                app:cardBackgroundColor="@color/surface_card"
-                app:cardCornerRadius="14dp"
-                app:strokeColor="@color/divider"
-                app:strokeWidth="1dp">
-
-                <LinearLayout
+                <!-- Micro Legend + Interaction Hint -->
+                <TextView
+                    android:id="@+id/tvTvCombinedSubtitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="10dp">
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:text="🟢 Latency (ms)  •  🔵 Speed (Mbps)  •  Click any flag for IP &amp; Connect"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
 
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal">
+                <!-- Strictly Bounded Non-Overflowing Body -->
+                <LinearLayout
+                    android:id="@+id/llTvCombinedBody"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_marginTop="6dp"
+                    android:layout_weight="1"
+                    android:clipChildren="true"
+                    android:clipToPadding="true"
+                    android:orientation="vertical" />
 
-                        <TextView
-                            android:id="@+id/tvTvResultsHeader"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="Tested Locations"
-                            android:textColor="@color/text_primary"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <com.google.android.material.chip.Chip
-                            android:id="@+id/chipTvFilterWorking"
-                            style="@style/Widget.Material3.Chip.Filter"
-                            android:layout_width="wrap_content"
-                            android:layout_height="32dp"
-                            android:checkable="true"
-                            android:text="Working Only"
-                            android:textSize="11sp" />
-                    </LinearLayout>
-
-                    <androidx.recyclerview.widget.RecyclerView
-                        android:id="@+id/rvTvResults"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:nestedScrollingEnabled="false" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-        </LinearLayout>
+                <!-- Overflow Summary Footer (shown only when total items exceed non-scrolling card height) -->
+                <TextView
+                    android:id="@+id/tvTvCombinedOverflow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:ellipsize="end"
+                    android:gravity="end"
+                    android:maxLines="1"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
 </LinearLayout>

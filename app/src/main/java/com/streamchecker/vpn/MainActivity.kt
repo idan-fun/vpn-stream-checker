@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +39,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -68,6 +70,7 @@ import com.streamchecker.vpn.ui.LocationRegionFilter
 import com.streamchecker.vpn.ui.MapPinStatus
 import com.streamchecker.vpn.ui.PhoneSetupCollapseController
 import com.streamchecker.vpn.ui.ResultsAdapter
+import com.streamchecker.vpn.ui.TvCombinedCardLayoutPlanner
 import com.streamchecker.vpn.ui.WorkingComparisonHelper
 import com.streamchecker.vpn.vpn.VendorSetupGuides
 import com.streamchecker.vpn.vpn.VpnServerCatalog
@@ -84,11 +87,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PrefsStore
     private lateinit var adapter: ResultsAdapter
-    private lateinit var tvResultsAdapter: ResultsAdapter
     private val catalog = VpnServerCatalog()
     private val phoneSetupCollapse = PhoneSetupCollapseController()
 
     private var isTvMode: Boolean = false
+    private var lastTvCombinedBodyHeightPx: Int = 0
     private var currentVendor: VpnVendor = VpnVendor.SURFSHARK
     private var availableServers: List<VpnServer> = emptyList()
     private var tvActiveFilter: LocationRegionFilter? = LocationRegionFilter.ALL
@@ -295,19 +298,36 @@ class MainActivity : AppCompatActivity() {
         val tv = binding.tvDashboard
         tv.tvDashboardRoot.visibility = View.VISIBLE
 
-        tvResultsAdapter = ResultsAdapter(
-            onReconnectClick = { server -> connectToVpnServer(server) },
-            onTraceClick = { item ->
-                val trace = item.check?.diagnosticTrace ?: "No trace recorded."
-                themedDialog("HTTP Trace — ${item.server?.displayName() ?: item.location}", R.drawable.ic_logs)
-                    .setMessage(trace)
-                    .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
-                    .setNegativeButton("Close", null)
-                    .show()
-            }
+        // TV-only: slightly larger logo, bolder title, compact outer padding, and exact viewport height (zero scrolling)
+        val dp = resources.displayMetrics.density
+        val logoSizePx = (48f * dp).toInt()
+        binding.ivAppLogo.layoutParams = binding.ivAppLogo.layoutParams.apply {
+            width = logoSizePx
+            height = logoSizePx
+        }
+        binding.tvAppTitle.textSize = 19f
+        binding.rootContainer.setPadding(
+            (14f * dp).toInt(),
+            (10f * dp).toInt(),
+            (14f * dp).toInt(),
+            (10f * dp).toInt()
         )
-        tv.rvTvResults.layoutManager = LinearLayoutManager(this)
-        tv.rvTvResults.adapter = tvResultsAdapter
+        binding.rootScroll.isVerticalScrollBarEnabled = false
+        binding.rootScroll.addOnLayoutChangeListener { scrollView, _, top, _, bottom, _, _, _, _ ->
+            val avail = (bottom - top) - scrollView.paddingTop - scrollView.paddingBottom
+            if (avail > 0 && binding.rootContainer.layoutParams.height != avail) {
+                binding.rootContainer.layoutParams = binding.rootContainer.layoutParams.apply {
+                    height = avail
+                }
+            }
+        }
+        tv.llTvCombinedBody.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            if (h > 0 && h != lastTvCombinedBodyHeightPx) {
+                lastTvCombinedBodyHeightPx = h
+                v.post { renderTvDashboard(TestRunnerRepository.snapshot.value) }
+            }
+        }
 
         tv.btnTvGetConfigFromPhone.setOnClickListener { openLanSyncDialog() }
 
@@ -352,11 +372,6 @@ class MainActivity : AppCompatActivity() {
         tv.btnTvSortSpeed.setOnClickListener {
             comparisonSortMode = ComparisonSortMode.HIGHEST_SPEED
             updateTvSortButtons()
-            renderResults(TestRunnerRepository.snapshot.value)
-        }
-
-        tv.chipTvFilterWorking.setOnCheckedChangeListener { _, isChecked ->
-            showWorkingOnly = isChecked
             renderResults(TestRunnerRepository.snapshot.value)
         }
 
@@ -1147,14 +1162,11 @@ class MainActivity : AppCompatActivity() {
         adapter.submitList(baseList)
 
         if (isTvMode) {
-            renderTvDashboard(snap, baseList)
+            renderTvDashboard(snap)
         }
     }
 
-    private fun renderTvDashboard(
-        snap: RunnerSnapshot,
-        sortedResults: List<LocationTestResult>? = null
-    ) {
+    private fun renderTvDashboard(snap: RunnerSnapshot) {
         if (!isTvMode) return
         val tv = binding.tvDashboard
 
@@ -1225,41 +1237,256 @@ class MainActivity : AppCompatActivity() {
         tv.tvMapLegendQueued.text = "\u25CF Queued: $queuedCount"
         tv.tvMapLegendFailed.text = "\u25CF Failed: $failedCount"
 
-        // Latency & Speed Graph for working locations (lights up as soon as 1+ location works)
+        renderTvCombinedLocationsCard(snap, selectedServers)
+    }
+
+    private fun renderTvCombinedLocationsCard(
+        snap: RunnerSnapshot,
+        selectedServers: List<VpnServer>
+    ) {
+        val tv = binding.tvDashboard
+        val dp = resources.displayMetrics.density
+
         val graphSummary = WorkingComparisonHelper.buildForGraph(
             results = snap.results,
             sortMode = comparisonSortMode
         )
-        if (graphSummary != null) {
-            tv.tvTvGraphTitle.text = "Latency & Speed (${graphSummary.rows.size} working)"
-            val fastSpeed = WorkingComparisonHelper.formatSpeedLabel(graphSummary.highestSpeed).substringBefore(" (")
-            tv.tvTvGraphHighlights.text =
-                "\u26A1 Best ms: ${graphSummary.lowestLatency.location} (${graphSummary.lowestLatency.latencyMs}ms)  •  \uD83D\uDE80 Fast: ${graphSummary.highestSpeed.location} ($fastSpeed)"
-            tv.graphTvWorking.setData(graphSummary.rows, maxRows = 6)
+
+        // Pair each working comparison row back to its full LocationTestResult for click-details
+        val workingByKey = snap.results
+            .filter { it.status == TestStatus.PASS }
+            .associateBy { it.server?.id ?: it.location }
+        val workingPairs = graphSummary?.rows?.mapNotNull { row ->
+            val res = workingByKey[row.server?.id ?: row.location]
+                ?: snap.results.firstOrNull {
+                    it.status == TestStatus.PASS &&
+                        (it.server?.displayName() == row.location || it.location == row.location)
+                }
+            res?.let { row to it }
+        }.orEmpty()
+
+        val otherItems: List<LocationTestResult> = if (snap.results.isNotEmpty()) {
+            snap.results
+                .filter { it.status != TestStatus.PASS }
+                .sortedBy {
+                    when (it.status) {
+                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM -> 0
+                        TestStatus.PLAYLIST_ONLY_OK -> 1
+                        TestStatus.FAIL -> 2
+                        TestStatus.VPN_ERROR -> 3
+                        TestStatus.PENDING -> 4
+                        else -> 5
+                    }
+                }
         } else {
-            tv.tvTvGraphTitle.text = "Latency & Speed Graph"
-            tv.tvTvGraphHighlights.text = if (snap.isRunning) {
-                "Waiting for first working location..."
-            } else {
-                "Start a test to plot latency & speed for working locations"
+            selectedServers.map { srv ->
+                LocationTestResult(
+                    location = srv.displayName(),
+                    server = srv,
+                    status = TestStatus.PENDING
+                )
             }
-            tv.graphTvWorking.setData(emptyList())
         }
 
-        // Live tested locations list
-        val testedCount = snap.results.count {
-            it.status != TestStatus.PENDING &&
-                it.status != TestStatus.CONNECTING_VPN &&
-                it.status != TestStatus.TESTING_STREAM
+        val hasActiveTesting = otherItems.any {
+            it.status == TestStatus.CONNECTING_VPN || it.status == TestStatus.TESTING_STREAM
         }
-        tv.tvTvResultsHeader.text = if (snap.results.isEmpty()) {
-            "Tested Locations (${selectedServers.size} ready)"
+
+        tv.tvTvCombinedTitle.text = if (workingPairs.isNotEmpty()) {
+            "Locations (${workingPairs.size} working)"
+        } else if (snap.results.isNotEmpty()) {
+            "Locations (${snap.results.size} in test)"
         } else {
-            "Tested Locations ($workingCount working • $testedCount/${snap.results.size})"
+            "Locations (${selectedServers.size} ready)"
         }
-        if (sortedResults != null && ::tvResultsAdapter.isInitialized) {
-            tvResultsAdapter.submitList(sortedResults)
+
+        val footerExtraH = if (tv.tvTvCombinedOverflow.visibility == View.VISIBLE) {
+            tv.tvTvCombinedOverflow.height + (3f * dp).toInt()
+        } else {
+            0
         }
+        val availableH = when {
+            tv.llTvCombinedBody.height > 0 -> tv.llTvCombinedBody.height + footerExtraH
+            lastTvCombinedBodyHeightPx > 0 -> lastTvCombinedBodyHeightPx
+            else -> (240f * dp).toInt()
+        }
+        val plan = TvCombinedCardLayoutPlanner.computePlan(
+            availableHeightPx = availableH,
+            workingCount = workingPairs.size,
+            otherCount = otherItems.size,
+            workingRowHeightPx = (42f * dp).toInt(),
+            pillRowHeightPx = (30f * dp).toInt(),
+            footerHeightPx = (18f * dp).toInt(),
+            pillColumns = 2,
+            hasActiveTestingInOther = hasActiveTesting
+        )
+
+        val container = tv.llTvCombinedBody
+        container.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+
+        // 1. Top: Working locations with Flag + City and Latency/Speed bars
+        val visibleWorking = workingPairs.take(plan.visibleWorkingCount)
+        val maxLatencyMs = (visibleWorking.maxOfOrNull { it.first.latencyMs } ?: 1L).coerceAtLeast(1L)
+        for ((row, result) in visibleWorking) {
+            val rowView = inflater.inflate(R.layout.item_tv_working_bar, container, false)
+            rowView.findViewById<TextView>(R.id.tvTvWorkFlagCity).text =
+                GeoLocationLookup.formatFlagAndCity(result.server, result.location)
+
+            val latBar = rowView.findViewById<LinearProgressIndicator>(R.id.barTvWorkLatency)
+            val latPct = ((row.latencyMs.toDouble() / maxLatencyMs.toDouble()) * 100.0).toInt().coerceIn(8, 100)
+            latBar.progress = latPct
+            val latColor = when {
+                row.latencyScorePercent >= 75 -> Color.parseColor("#34D399")
+                row.latencyScorePercent >= 45 -> Color.parseColor("#FBBF24")
+                else -> Color.parseColor("#FB7185")
+            }
+            latBar.setIndicatorColor(latColor)
+            rowView.findViewById<TextView>(R.id.tvTvWorkLatencyVal).text = "${row.latencyMs}ms"
+
+            val spdBar = rowView.findViewById<LinearProgressIndicator>(R.id.barTvWorkSpeed)
+            spdBar.progress = row.speedPercentOfMax.coerceIn(6, 100)
+            rowView.findViewById<TextView>(R.id.tvTvWorkSpeedVal).text = if (row.speedKbps >= 1000) {
+                String.format(Locale.US, "%.1fM", row.speedKbps / 1000.0)
+            } else {
+                "${row.speedKbps}k"
+            }
+
+            rowView.setOnClickListener { showTvLocationDetailsDialog(result) }
+            container.addView(rowView)
+        }
+
+        // 2. Below: Non-working locations (Testing -> Failed -> Queued) in compact 2-column Flag + City pills
+        val visibleOther = otherItems.take(plan.visibleOtherCount)
+        val gapPx = (5f * dp).toInt()
+        val rowMarginBottomPx = (4f * dp).toInt()
+        var idx = 0
+        while (idx < visibleOther.size) {
+            val rowLayout = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = rowMarginBottomPx
+                }
+            }
+
+            for (col in 0 until 2) {
+                val itemIdx = idx + col
+                if (itemIdx < visibleOther.size) {
+                    val item = visibleOther[itemIdx]
+                    val pill = inflater.inflate(R.layout.item_tv_location_pill, rowLayout, false) as MaterialCardView
+                    val lp = pill.layoutParams as LinearLayout.LayoutParams
+                    if (col == 0) lp.marginEnd = gapPx
+                    pill.layoutParams = lp
+
+                    val tvLabel = pill.findViewById<TextView>(R.id.tvTvPillFlagCity)
+                    tvLabel.text = GeoLocationLookup.formatFlagAndCity(item.server, item.location)
+
+                    val (bgHex, strokeHex, textHex) = when (item.status) {
+                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM ->
+                            Triple("#2A2110", "#FBBF24", "#FEF3C7")
+                        TestStatus.PLAYLIST_ONLY_OK ->
+                            Triple("#262012", "#D29922", "#FDE68A")
+                        TestStatus.FAIL, TestStatus.VPN_ERROR ->
+                            Triple("#241417", "#F85149", "#FCA5A5")
+                        else ->
+                            Triple("#121D2C", "#3B82F6", "#BFDBFE")
+                    }
+                    pill.setCardBackgroundColor(Color.parseColor(bgHex))
+                    pill.strokeColor = Color.parseColor(strokeHex)
+                    tvLabel.setTextColor(Color.parseColor(textHex))
+                    pill.setOnClickListener { showTvLocationDetailsDialog(item) }
+                    rowLayout.addView(pill)
+                } else {
+                    val spacer = View(this).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+                    }
+                    rowLayout.addView(spacer)
+                }
+            }
+            container.addView(rowLayout)
+            idx += 2
+        }
+
+        if (plan.totalHidden > 0) {
+            tv.tvTvCombinedOverflow.visibility = View.VISIBLE
+            tv.tvTvCombinedOverflow.text = "+${plan.totalHidden} more on map • Click any flag for IP & Connect"
+        } else {
+            tv.tvTvCombinedOverflow.visibility = View.GONE
+        }
+    }
+
+    private fun showTvLocationDetailsDialog(item: LocationTestResult) {
+        val flagAndCity = GeoLocationLookup.formatFlagAndCity(item.server, item.location)
+        val statusLabel = when (item.status) {
+            TestStatus.PASS -> "WORKING"
+            TestStatus.CONNECTING_VPN -> "CONNECTING VPN"
+            TestStatus.TESTING_STREAM -> "CURRENTLY TESTING"
+            TestStatus.PENDING -> "QUEUED"
+            TestStatus.PLAYLIST_ONLY_OK -> "STREAM ERROR (Playlist OK)"
+            TestStatus.FAIL -> "BLOCKED / FAILED"
+            TestStatus.VPN_ERROR -> "VPN ERROR"
+            TestStatus.SKIPPED -> "SKIPPED"
+        }
+
+        val details = buildString {
+            appendLine("Status: $statusLabel")
+            item.server?.let { srv ->
+                appendLine("Location: ${srv.displayName()} (${srv.vendor.displayName})")
+                appendLine("Server: ${srv.endpointHost}${if (srv.load > 0) " • Load ${srv.load}%" else ""}")
+            }
+            appendLine("Exit IP: ${item.exitIp?.shortLabel() ?: "Not checked yet"}")
+            val c = item.check
+            if (c != null) {
+                appendLine()
+                if (c.streamOk) {
+                    val speedStr = if (c.streamSpeedKbps >= 1000) {
+                        String.format(Locale.US, "%.1f Mbps (%d kbps)", c.streamSpeedKbps / 1000.0, c.streamSpeedKbps)
+                    } else {
+                        "${c.streamSpeedKbps} kbps"
+                    }
+                    appendLine("Latency (TTFB): ${c.streamTtfbMs} ms")
+                    appendLine("Download Speed: $speedStr")
+                    appendLine("Format: ${c.streamFormatDetected ?: "Stream"} (${c.streamBytesRead / 1024} KB sampled)")
+                    c.testedChannelName?.takeIf { it.isNotBlank() }?.let { appendLine("Channel: $it") }
+                    c.usedUserAgent?.takeIf { it.isNotBlank() }?.let { appendLine("User-Agent: $it") }
+                } else {
+                    appendLine("Playlist: ${if (c.playlistOk) "OK (${c.channelsFound} ch)" else "FAIL — ${c.playlistError ?: "Error"}"}")
+                    if (c.playlistOk) {
+                        appendLine("Stream Error: ${c.streamError ?: "Failed"}")
+                    }
+                }
+            } else {
+                item.note?.takeIf { it.isNotBlank() }?.let {
+                    appendLine()
+                    appendLine("Info: $it")
+                }
+            }
+        }.trimEnd()
+
+        val builder = themedDialog(flagAndCity, R.drawable.ic_sync)
+            .setMessage(details)
+            .setNegativeButton("Close", null)
+
+        val server = item.server
+        if (server != null) {
+            builder.setPositiveButton("Connect VPN Here") { _, _ ->
+                connectToVpnServer(server)
+            }
+        }
+        val trace = item.check?.diagnosticTrace
+        if (!trace.isNullOrBlank()) {
+            builder.setNeutralButton("HTTP Trace") { _, _ ->
+                themedDialog("HTTP Trace — $flagAndCity", R.drawable.ic_logs)
+                    .setMessage(trace)
+                    .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        }
+        builder.show()
     }
 
     private fun renderWorkingComparison(snap: RunnerSnapshot) {

@@ -143,6 +143,66 @@ object GeoLocationLookup {
     }
 
     /**
+     * Converts an ISO-2 country code (e.g. "DE", "US", "UK"->"GB") to a Unicode flag emoji.
+     */
+    fun countryCodeToFlagEmoji(countryCode: String?): String {
+        val raw = countryCode?.trim()?.uppercase().orEmpty()
+        val normalized = if (raw == "UK") "GB" else raw
+        if (normalized.length != 2 || normalized[0] !in 'A'..'Z' || normalized[1] !in 'A'..'Z') {
+            return "\uD83C\uDF10" // globe fallback
+        }
+        val first = 0x1F1E6 + (normalized[0] - 'A')
+        val second = 0x1F1E6 + (normalized[1] - 'A')
+        return String(Character.toChars(first)) + String(Character.toChars(second))
+    }
+
+    fun resolveCountryFlag(server: VpnServer?, fallbackLocationText: String = ""): String {
+        val directCode = server?.countryCode?.trim().orEmpty()
+        if (directCode.length == 2) return countryCodeToFlagEmoji(directCode)
+
+        val countryName = server?.country?.let { normalize(it) }.orEmpty()
+        if (countryName.isNotEmpty()) {
+            COUNTRY_NAME_TO_CODE[countryName]?.let { return countryCodeToFlagEmoji(it) }
+        }
+
+        if (fallbackLocationText.isNotBlank()) {
+            val parts = fallbackLocationText.split("—", "-", ",", "(", ")")
+                .map { normalize(it) }
+                .filter { it.isNotEmpty() }
+            for (part in parts) {
+                COUNTRY_NAME_TO_CODE[part]?.let { return countryCodeToFlagEmoji(it) }
+                if (part.length == 2 && COUNTRY_CODE_COORDS.containsKey(part.uppercase())) {
+                    return countryCodeToFlagEmoji(part)
+                }
+            }
+        }
+        return "\uD83C\uDF10"
+    }
+
+    /**
+     * Returns only the city name (falling back to country/label only when city is empty)
+     * for clean, compact TV flag + city rows.
+     */
+    fun resolveCityLabel(server: VpnServer?, fallbackLocationText: String = ""): String {
+        if (server != null) {
+            if (server.city.isNotBlank()) return server.city.trim()
+            if (server.country.isNotBlank()) return server.country.trim()
+        }
+        val text = fallbackLocationText.trim()
+        if (text.contains("—")) {
+            val right = text.substringAfterLast("—").trim()
+            if (right.isNotEmpty()) return right
+        }
+        return text.ifBlank { "Location" }
+    }
+
+    fun formatFlagAndCity(server: VpnServer?, fallbackLocationText: String = ""): String {
+        val flag = resolveCountryFlag(server, fallbackLocationText)
+        val city = resolveCityLabel(server, fallbackLocationText)
+        return "$flag $city"
+    }
+
+    /**
      * Applies a tiny deterministic spiral offset when multiple servers resolve to identical
      * country-centroid coordinates so pins stay visually distinct on the map.
      */
@@ -385,70 +445,76 @@ object GeoLocationLookup {
         "NZ" to GeoPoint(-40.9, 174.9)
     )
 
-    private val COUNTRY_NAME_COORDS: Map<String, GeoPoint> = mapOf(
-        "united states" to COUNTRY_CODE_COORDS.getValue("US"),
-        "usa" to COUNTRY_CODE_COORDS.getValue("US"),
-        "canada" to COUNTRY_CODE_COORDS.getValue("CA"),
-        "mexico" to COUNTRY_CODE_COORDS.getValue("MX"),
-        "brazil" to COUNTRY_CODE_COORDS.getValue("BR"),
-        "argentina" to COUNTRY_CODE_COORDS.getValue("AR"),
-        "chile" to COUNTRY_CODE_COORDS.getValue("CL"),
-        "colombia" to COUNTRY_CODE_COORDS.getValue("CO"),
-        "peru" to COUNTRY_CODE_COORDS.getValue("PE"),
-        "united kingdom" to COUNTRY_CODE_COORDS.getValue("GB"),
-        "uk" to COUNTRY_CODE_COORDS.getValue("GB"),
-        "ireland" to COUNTRY_CODE_COORDS.getValue("IE"),
-        "france" to COUNTRY_CODE_COORDS.getValue("FR"),
-        "germany" to COUNTRY_CODE_COORDS.getValue("DE"),
-        "netherlands" to COUNTRY_CODE_COORDS.getValue("NL"),
-        "belgium" to COUNTRY_CODE_COORDS.getValue("BE"),
-        "switzerland" to COUNTRY_CODE_COORDS.getValue("CH"),
-        "austria" to COUNTRY_CODE_COORDS.getValue("AT"),
-        "spain" to COUNTRY_CODE_COORDS.getValue("ES"),
-        "portugal" to COUNTRY_CODE_COORDS.getValue("PT"),
-        "italy" to COUNTRY_CODE_COORDS.getValue("IT"),
-        "denmark" to COUNTRY_CODE_COORDS.getValue("DK"),
-        "norway" to COUNTRY_CODE_COORDS.getValue("NO"),
-        "sweden" to COUNTRY_CODE_COORDS.getValue("SE"),
-        "finland" to COUNTRY_CODE_COORDS.getValue("FI"),
-        "iceland" to COUNTRY_CODE_COORDS.getValue("IS"),
-        "poland" to COUNTRY_CODE_COORDS.getValue("PL"),
-        "czech republic" to COUNTRY_CODE_COORDS.getValue("CZ"),
-        "czechia" to COUNTRY_CODE_COORDS.getValue("CZ"),
-        "slovakia" to COUNTRY_CODE_COORDS.getValue("SK"),
-        "hungary" to COUNTRY_CODE_COORDS.getValue("HU"),
-        "romania" to COUNTRY_CODE_COORDS.getValue("RO"),
-        "bulgaria" to COUNTRY_CODE_COORDS.getValue("BG"),
-        "greece" to COUNTRY_CODE_COORDS.getValue("GR"),
-        "cyprus" to COUNTRY_CODE_COORDS.getValue("CY"),
-        "croatia" to COUNTRY_CODE_COORDS.getValue("HR"),
-        "slovenia" to COUNTRY_CODE_COORDS.getValue("SI"),
-        "serbia" to COUNTRY_CODE_COORDS.getValue("RS"),
-        "ukraine" to COUNTRY_CODE_COORDS.getValue("UA"),
-        "estonia" to COUNTRY_CODE_COORDS.getValue("EE"),
-        "latvia" to COUNTRY_CODE_COORDS.getValue("LV"),
-        "lithuania" to COUNTRY_CODE_COORDS.getValue("LT"),
-        "turkey" to COUNTRY_CODE_COORDS.getValue("TR"),
-        "israel" to COUNTRY_CODE_COORDS.getValue("IL"),
-        "united arab emirates" to COUNTRY_CODE_COORDS.getValue("AE"),
-        "uae" to COUNTRY_CODE_COORDS.getValue("AE"),
-        "georgia" to COUNTRY_CODE_COORDS.getValue("GE"),
-        "egypt" to COUNTRY_CODE_COORDS.getValue("EG"),
-        "south africa" to COUNTRY_CODE_COORDS.getValue("ZA"),
-        "morocco" to COUNTRY_CODE_COORDS.getValue("MA"),
-        "nigeria" to COUNTRY_CODE_COORDS.getValue("NG"),
-        "india" to COUNTRY_CODE_COORDS.getValue("IN"),
-        "singapore" to COUNTRY_CODE_COORDS.getValue("SG"),
-        "malaysia" to COUNTRY_CODE_COORDS.getValue("MY"),
-        "thailand" to COUNTRY_CODE_COORDS.getValue("TH"),
-        "vietnam" to COUNTRY_CODE_COORDS.getValue("VN"),
-        "indonesia" to COUNTRY_CODE_COORDS.getValue("ID"),
-        "philippines" to COUNTRY_CODE_COORDS.getValue("PH"),
-        "hong kong" to COUNTRY_CODE_COORDS.getValue("HK"),
-        "taiwan" to COUNTRY_CODE_COORDS.getValue("TW"),
-        "south korea" to COUNTRY_CODE_COORDS.getValue("KR"),
-        "japan" to COUNTRY_CODE_COORDS.getValue("JP"),
-        "australia" to COUNTRY_CODE_COORDS.getValue("AU"),
-        "new zealand" to COUNTRY_CODE_COORDS.getValue("NZ")
+    private val COUNTRY_NAME_TO_CODE: Map<String, String> = mapOf(
+        "united states" to "US",
+        "usa" to "US",
+        "canada" to "CA",
+        "mexico" to "MX",
+        "brazil" to "BR",
+        "argentina" to "AR",
+        "chile" to "CL",
+        "colombia" to "CO",
+        "peru" to "PE",
+        "united kingdom" to "GB",
+        "uk" to "GB",
+        "ireland" to "IE",
+        "france" to "FR",
+        "germany" to "DE",
+        "netherlands" to "NL",
+        "belgium" to "BE",
+        "luxembourg" to "LU",
+        "switzerland" to "CH",
+        "austria" to "AT",
+        "spain" to "ES",
+        "portugal" to "PT",
+        "italy" to "IT",
+        "malta" to "MT",
+        "denmark" to "DK",
+        "norway" to "NO",
+        "sweden" to "SE",
+        "finland" to "FI",
+        "iceland" to "IS",
+        "poland" to "PL",
+        "czech republic" to "CZ",
+        "czechia" to "CZ",
+        "slovakia" to "SK",
+        "hungary" to "HU",
+        "romania" to "RO",
+        "bulgaria" to "BG",
+        "greece" to "GR",
+        "cyprus" to "CY",
+        "croatia" to "HR",
+        "slovenia" to "SI",
+        "serbia" to "RS",
+        "albania" to "AL",
+        "ukraine" to "UA",
+        "estonia" to "EE",
+        "latvia" to "LV",
+        "lithuania" to "LT",
+        "turkey" to "TR",
+        "israel" to "IL",
+        "united arab emirates" to "AE",
+        "uae" to "AE",
+        "georgia" to "GE",
+        "egypt" to "EG",
+        "south africa" to "ZA",
+        "morocco" to "MA",
+        "nigeria" to "NG",
+        "india" to "IN",
+        "singapore" to "SG",
+        "malaysia" to "MY",
+        "thailand" to "TH",
+        "vietnam" to "VN",
+        "indonesia" to "ID",
+        "philippines" to "PH",
+        "hong kong" to "HK",
+        "taiwan" to "TW",
+        "south korea" to "KR",
+        "japan" to "JP",
+        "australia" to "AU",
+        "new zealand" to "NZ"
     )
+
+    private val COUNTRY_NAME_COORDS: Map<String, GeoPoint> =
+        COUNTRY_NAME_TO_CODE.mapValues { COUNTRY_CODE_COORDS.getValue(it.value) }
 }

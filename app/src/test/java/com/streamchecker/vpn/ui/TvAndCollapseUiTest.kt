@@ -136,4 +136,52 @@ class TvAndCollapseUiTest {
         assertFalse(nextRun.showSetupFields)
         assertTrue(nextRun.showCollapsedBar)
     }
+
+    @Test
+    fun countryFlagAndCityFormattingUsesOnlyFlagAndCity() {
+        val de = sampleServer("de-fra", "Germany", "DE", "Frankfurt", "Europe")
+        assertEquals("🇩🇪 Frankfurt", GeoLocationLookup.formatFlagAndCity(de))
+
+        val uk = sampleServer("uk-lon", "United Kingdom", "UK", "London", "Europe")
+        assertEquals("🇬🇧 London", GeoLocationLookup.formatFlagAndCity(uk))
+
+        val noCode = sampleServer("il-tlv", "Israel", "", "Tel Aviv", "Middle East and Africa")
+        assertEquals("🇮🇱 Tel Aviv", GeoLocationLookup.formatFlagAndCity(noCode))
+    }
+
+    @Test
+    fun tvCombinedCardPlannerNeverOverflowsAvailableHeight() {
+        // Fits everything with zero hidden
+        val fitAll = TvCombinedCardLayoutPlanner.computePlan(
+            availableHeightPx = 300,
+            workingCount = 3,
+            otherCount = 4,
+            workingRowHeightPx = 42,
+            pillRowHeightPx = 30,
+            footerHeightPx = 18,
+            pillColumns = 2,
+            hasActiveTestingInOther = true
+        )
+        assertEquals(3, fitAll.visibleWorkingCount)
+        assertEquals(4, fitAll.visibleOtherCount)
+        assertEquals(0, fitAll.totalHidden)
+
+        // Tight budget with 10 working + 40 other -> must never exceed availableHeightPx and keeps 1 active testing row
+        val tight = TvCombinedCardLayoutPlanner.computePlan(
+            availableHeightPx = 220,
+            workingCount = 10,
+            otherCount = 40,
+            workingRowHeightPx = 42,
+            pillRowHeightPx = 30,
+            footerHeightPx = 18,
+            pillColumns = 2,
+            hasActiveTestingInOther = true
+        )
+        assertTrue(tight.visibleWorkingCount > 0)
+        assertTrue(tight.visibleOtherCount >= 2)
+        assertTrue(tight.totalHidden > 0)
+        val otherRows = (tight.visibleOtherCount + 1) / 2
+        val totalHeight = tight.visibleWorkingCount * 42 + otherRows * 30 + 18
+        assertTrue("Expected totalHeight=$totalHeight <= 220", totalHeight <= 220)
+    }
 }
