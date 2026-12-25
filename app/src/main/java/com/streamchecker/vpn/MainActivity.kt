@@ -149,7 +149,7 @@ class MainActivity : AppCompatActivity() {
         currentVendor = prefs.selectedVendor
         setupUi()
         restorePrefs()
-        selectVendor(currentVendor, savePrevious = false, forceRefreshApi = true)
+        selectVendor(currentVendor, savePrevious = false, forceRefreshApi = autoRefreshCatalogOnStart)
         observeRunnerState()
         requestNotificationPermissionIfNeeded()
     }
@@ -2452,5 +2452,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun toast(msg: String) {
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    companion object {
+        internal var autoRefreshCatalogOnStart: Boolean = true
     }
 }
