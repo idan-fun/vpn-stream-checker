@@ -1,101 +1,106 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/rootScroll"
+    android:id="@+id/rootOuter"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/bg_dark"
+    android:clipChildren="false"
     android:clipToPadding="false"
-    android:fillViewport="true">
+    android:orientation="vertical">
 
+    <!-- Compact Top Header with Small Embedded Logo (Pinned at top on both Phone and TV) -->
     <LinearLayout
-        android:id="@+id/rootContainer"
+        android:id="@+id/llHeaderBar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:clipChildren="false"
         android:clipToPadding="false"
-        android:orientation="vertical"
-        android:padding="14dp">
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingTop="12dp"
+        android:paddingBottom="4dp">
 
-        <!-- Compact Top Header with Small Embedded Logo -->
-        <LinearLayout
-            android:id="@+id/llHeaderBar"
-            android:layout_width="match_parent"
+        <ImageView
+            android:id="@+id/ivAppLogo"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:contentDescription="@string/app_name"
+            android:scaleType="centerCrop"
+            android:src="@mipmap/ic_launcher_round" />
+
+        <TextView
+            android:id="@+id/tvAppTitle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:clipChildren="false"
-            android:clipToPadding="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingVertical="2dp">
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/app_name"
+            android:textColor="@color/text_primary"
+            android:textSize="17sp"
+            android:textStyle="bold" />
 
-            <ImageView
-                android:id="@+id/ivAppLogo"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:contentDescription="@string/app_name"
-                android:scaleType="centerCrop"
-                android:src="@mipmap/ic_launcher_round" />
+        <ImageButton
+            android:id="@+id/btnSyncDevices"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Sync Phone and TV"
+            android:src="@drawable/ic_sync" />
 
-            <TextView
-                android:id="@+id/tvAppTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/app_name"
-                android:textColor="@color/text_primary"
-                android:textSize="17sp"
-                android:textStyle="bold" />
+        <ImageButton
+            android:id="@+id/btnTipJar"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Buy me a tea"
+            android:src="@drawable/ic_coffee" />
 
-            <ImageButton
-                android:id="@+id/btnSyncDevices"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Sync Phone and TV"
-                android:src="@drawable/ic_sync" />
+        <ImageButton
+            android:id="@+id/btnKeyHelp"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Setup Guide"
+            android:src="@drawable/ic_help" />
 
-            <ImageButton
-                android:id="@+id/btnTipJar"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Buy me a tea"
-                android:src="@drawable/ic_coffee" />
+        <ImageButton
+            android:id="@+id/btnLogsMenu"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Logs and Report"
+            android:src="@drawable/ic_logs" />
 
-            <ImageButton
-                android:id="@+id/btnKeyHelp"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Setup Guide"
-                android:src="@drawable/ic_help" />
+        <ImageButton
+            android:id="@+id/btnAdvancedSettings"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Advanced Settings"
+            android:src="@drawable/ic_settings" />
+    </LinearLayout>
 
-            <ImageButton
-                android:id="@+id/btnLogsMenu"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Logs and Report"
-                android:src="@drawable/ic_logs" />
-
-            <ImageButton
-                android:id="@+id/btnAdvancedSettings"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Advanced Settings"
-                android:src="@drawable/ic_settings" />
-        </LinearLayout>
+    <!-- Phone / Tablet Scrollable Body (Hidden on Google TV so TV stays locked to a single viewport) -->
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/rootScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:fillViewport="true">
 
         <!-- Phone / Tablet Body (collapsed automatically for VPN+Stream while testing) -->
         <LinearLayout
             android:id="@+id/llPhoneBody"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="14dp">
 
             <!-- Collapsed VPN & Stream Summary Bar (shown while tests are running on Phone/Tablet) -->
             <com.google.android.material.card.MaterialCardView
@@ -866,12 +871,14 @@
             android:textColor="@color/text_secondary"
             android:textSize="10sp" />
         </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 
-        <!-- Dedicated Simplified Google TV Dashboard (shown automatically on Android TV / Google TV) -->
-        <include
-            android:id="@+id/tvDashboard"
-            layout="@layout/layout_tv_dashboard"
-            android:visibility="gone" />
-
-    </LinearLayout>
-</androidx.core.widget.NestedScrollView>
+    <!-- Dedicated Single-Viewport Google TV Dashboard (direct child of rootOuter; NEVER inside NestedScrollView) -->
+    <include
+        android:id="@+id/tvDashboard"
+        layout="@layout/layout_tv_dashboard"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+</LinearLayout>

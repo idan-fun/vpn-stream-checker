@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ViewCompat.setOnApplyWindowInsetsListener(binding.rootScroll) { view, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(binding.rootOuter) { view, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             view.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
@@ -322,6 +322,7 @@ class MainActivity : AppCompatActivity() {
         if (isTvMode) {
             setupTvDashboard()
         } else {
+            binding.rootScroll.visibility = View.VISIBLE
             binding.llPhoneBody.visibility = View.VISIBLE
             binding.tvDashboard.tvDashboardRoot.visibility = View.GONE
             updateQuickFilterButtons()
@@ -329,11 +330,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupTvDashboard() {
+        binding.rootScroll.visibility = View.GONE
         binding.llPhoneBody.visibility = View.GONE
         val tv = binding.tvDashboard
         tv.tvDashboardRoot.visibility = View.VISIBLE
 
-        // TV-only: slightly larger logo, bolder title, clear focusable header icons, and exact viewport height (zero full-screen scrolling)
+        // TV-only: slightly larger logo, bolder title, clear focusable header icons, and native single-viewport framing (no NestedScrollView ancestor)
         val dp = resources.displayMetrics.density
         val logoSizePx = (48f * dp).toInt()
         binding.ivAppLogo.layoutParams = binding.ivAppLogo.layoutParams.apply {
@@ -341,11 +343,11 @@ class MainActivity : AppCompatActivity() {
             height = logoSizePx
         }
         binding.tvAppTitle.textSize = 19f
-        binding.rootContainer.setPadding(
+        binding.llHeaderBar.setPadding(
             (14f * dp).toInt(),
             (10f * dp).toInt(),
             (14f * dp).toInt(),
-            (10f * dp).toInt()
+            (2f * dp).toInt()
         )
 
         val headerIconSizePx = (40f * dp).toInt()
@@ -366,16 +368,6 @@ class MainActivity : AppCompatActivity() {
             btn.setPadding(headerIconPadPx, headerIconPadPx, headerIconPadPx, headerIconPadPx)
             btn.scaleType = ImageView.ScaleType.FIT_CENTER
             TvFocusStyler.styleHeaderIcon(btn)
-        }
-
-        binding.rootScroll.isVerticalScrollBarEnabled = false
-        binding.rootScroll.addOnLayoutChangeListener { scrollView, _, top, _, bottom, _, _, _, _ ->
-            val avail = (bottom - top) - scrollView.paddingTop - scrollView.paddingBottom
-            if (avail > 0 && binding.rootContainer.layoutParams.height != avail) {
-                binding.rootContainer.layoutParams = binding.rootContainer.layoutParams.apply {
-                    height = avail
-                }
-            }
         }
 
         // Crisp 10-foot D-pad focus highlights for top controls
@@ -443,6 +435,7 @@ class MainActivity : AppCompatActivity() {
         }
         tvLocationsAdapter = locationsAdapter
         tvLocationsLayoutManager = gridLm
+        tv.rvTvCombinedLocations.setHasFixedSize(true)
         tv.rvTvCombinedLocations.layoutManager = gridLm
         tv.rvTvCombinedLocations.adapter = locationsAdapter
         (tv.rvTvCombinedLocations.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
@@ -1588,6 +1581,7 @@ class MainActivity : AppCompatActivity() {
             tv.btnTvStartStop.text = if (count > 0) "Start Test ($count)" else "Start Test"
             tv.btnTvPauseResume.visibility = View.GONE
         }
+        tv.btnTvTestCurrent.visibility = if (snap.isRunning) View.GONE else View.VISIBLE
         tv.btnTvTestCurrent.isEnabled = !snap.isRunning
         tv.btnTvDisconnect.visibility = if (snap.connectedWireGuardServer != null) View.VISIBLE else View.GONE
 
