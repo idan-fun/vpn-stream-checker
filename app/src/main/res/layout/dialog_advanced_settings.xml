@@ -340,10 +340,20 @@
         </HorizontalScrollView>
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/switchSettingsStopOnFirst"
+            android:id="@+id/switchSettingsSmartOrder"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
+            android:checked="true"
+            android:text="Smart test order (Last Worked &amp; nearby low-load first)"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/switchSettingsStopOnFirst"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
             android:text="Stop on first working location (off = test all)"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />

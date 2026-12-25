@@ -98,6 +98,11 @@ class PrefsStore(context: Context) {
         get() = prefs.getBoolean(KEY_STOP_ON_FIRST, false)
         set(value) = prefs.edit().putBoolean(KEY_STOP_ON_FIRST, value).apply()
 
+    /** Default is true so Last Worked and nearby low-load servers are probed first. */
+    var smartTestOrder: Boolean
+        get() = prefs.getBoolean(KEY_SMART_TEST_ORDER, true)
+        set(value) = prefs.edit().putBoolean(KEY_SMART_TEST_ORDER, value).apply()
+
     /** Target bytes to download per channel probe for speed measurement (96 KB .. 2 MB). */
     var streamSampleBytes: Int
         get() = prefs.getInt(KEY_STREAM_SAMPLE_BYTES, TestConfig.DEFAULT_STREAM_SAMPLE_BYTES)
@@ -158,6 +163,7 @@ class PrefsStore(context: Context) {
         private const val KEY_CHANNEL_FILTER = "channel_filter"
         private const val KEY_USER_AGENT = "user_agent"
         private const val KEY_STOP_ON_FIRST = "stop_on_first_v4"
+        private const val KEY_SMART_TEST_ORDER = "smart_test_order_v1"
         private const val KEY_STREAM_SAMPLE_BYTES = "stream_sample_bytes"
     }
 }

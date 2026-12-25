@@ -55,6 +55,13 @@ class ResultsAdapter(
                 setColor(ContextCompat.getColor(ctx, badgeColorRes))
             }
 
+            if (item.status == TestStatus.PASS && item.check != null) {
+                val tier = WorkingComparisonHelper.classifyQualityTier(item.check.streamSpeedKbps)
+                QualityBadgeStyler.bind(binding.tvQualityBadge, tier)
+            } else {
+                binding.tvQualityBadge.visibility = View.GONE
+            }
+
             val loadPart = item.server?.let { srv ->
                 if (srv.load > 0) "Load: ${srv.load}%" else null
             }

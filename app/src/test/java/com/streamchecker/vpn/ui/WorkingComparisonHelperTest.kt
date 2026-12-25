@@ -156,4 +156,42 @@ class WorkingComparisonHelperTest {
         assertTrue(report.contains("Lowest Load:    Netherlands — Amsterdam (18%)"))
         assertTrue(report.contains("| Load 18%"))
     }
+
+    @Test
+    fun classifiesQualityTiersAndRanksByBestOverallCompositeScore() {
+        assertEquals(StreamQualityTier.UHD_4K, WorkingComparisonHelper.classifyQualityTier(18_000))
+        assertEquals(StreamQualityTier.FHD_1080P, WorkingComparisonHelper.classifyQualityTier(7_500))
+        assertEquals(StreamQualityTier.HD_720P, WorkingComparisonHelper.classifyQualityTier(3_200))
+        assertEquals(StreamQualityTier.SD, WorkingComparisonHelper.classifyQualityTier(900))
+        assertEquals(StreamQualityTier.UNKNOWN, WorkingComparisonHelper.classifyQualityTier(0))
+
+        fun makeFull(id: String, country: String, city: String, load: Int, ttfb: Long, spd: Int): LocationTestResult {
+            val base = makeResult(id, country, city, TestStatus.PASS, ttfb, spd)
+            return base.copy(server = base.server!!.copy(load = load))
+        }
+
+        // Balanced fast+low-latency+low-load server should beat slow-latency or heavily loaded extremes
+        val results = listOf(
+            makeFull("us-nyc", "United States", "New York", load = 92, ttfb = 900L, spd = 16_000),
+            makeFull("de-fra", "Germany", "Frankfurt", load = 15, ttfb = 140L, spd = 14_500),
+            makeFull("uk-lon", "United Kingdom", "London", load = 50, ttfb = 130L, spd = 1_200)
+        )
+
+        val summary = WorkingComparisonHelper.build(
+            results = results,
+            stopOnFirstWorking = false,
+            sortMode = ComparisonSortMode.BEST_OVERALL
+        )!!
+
+        assertEquals("Germany — Frankfurt", summary.bestOverall.location)
+        assertEquals("Germany — Frankfurt", summary.rows[0].location)
+        assertTrue(summary.rows[0].isBestOverall)
+        assertEquals(StreamQualityTier.FHD_1080P, summary.rows[0].qualityTier)
+        assertEquals(StreamQualityTier.UHD_4K, summary.rows.first { it.location.contains("New York") }.qualityTier)
+        assertEquals(StreamQualityTier.SD, summary.rows.first { it.location.contains("London") }.qualityTier)
+
+        val report = WorkingComparisonHelper.formatTextReport(summary)
+        assertTrue(report.contains("Best Overall:   Germany — Frankfurt"))
+        assertTrue(report.contains("[FHD]"))
+    }
 }

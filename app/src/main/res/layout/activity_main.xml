@@ -506,6 +506,20 @@
                 android:text="Test Current"
                 android:textSize="12sp"
                 app:strokeColor="@color/surfshark_teal" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPauseResume"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="0dp"
+                android:layout_height="48dp"
+                android:layout_marginStart="6dp"
+                android:layout_weight="0.9"
+                android:text="Pause"
+                android:textColor="#FBBF24"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone"
+                app:strokeColor="#FBBF24" />
         </LinearLayout>
 
         <!-- Live Runner Status Strip -->
@@ -524,14 +538,33 @@
                 android:orientation="vertical"
                 android:padding="10dp">
 
-                <TextView
-                    android:id="@+id/tvRunnerStatus"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Ready. Add your VPN key and stream URL to begin."
-                    android:textColor="@color/text_primary"
-                    android:textSize="12sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvRunnerStatus"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Ready. Add your VPN key and stream URL to begin."
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvRunnerEta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="~35s left"
+                        android:textColor="@color/surfshark_teal"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
+                </LinearLayout>
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
                     android:id="@+id/progressRunner"
@@ -704,11 +737,20 @@
                         app:singleSelection="true">
 
                         <com.google.android.material.chip.Chip
-                            android:id="@+id/chipCompareLatency"
+                            android:id="@+id/chipCompareBest"
                             style="@style/Widget.Material3.Chip.Filter"
                             android:layout_width="wrap_content"
                             android:layout_height="30dp"
                             android:checked="true"
+                            android:text="★ Best"
+                            android:textSize="11sp"
+                            app:chipMinTouchTargetSize="30dp" />
+
+                        <com.google.android.material.chip.Chip
+                            android:id="@+id/chipCompareLatency"
+                            style="@style/Widget.Material3.Chip.Filter"
+                            android:layout_width="wrap_content"
+                            android:layout_height="30dp"
                             android:text="Latency"
                             android:textSize="11sp"
                             app:chipMinTouchTargetSize="30dp" />

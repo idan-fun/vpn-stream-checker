@@ -58,6 +58,7 @@ import com.streamchecker.vpn.model.TestConfig
 import com.streamchecker.vpn.model.TestStatus
 import com.streamchecker.vpn.model.VpnServer
 import com.streamchecker.vpn.model.VpnVendor
+import com.streamchecker.vpn.runner.RunEtaTracker
 import com.streamchecker.vpn.runner.TestRunnerForegroundService
 import com.streamchecker.vpn.runner.TestRunnerRepository
 import com.streamchecker.vpn.storage.PrefsStore
@@ -71,6 +72,7 @@ import com.streamchecker.vpn.ui.LocationPickerFilterState
 import com.streamchecker.vpn.ui.LocationRegionFilter
 import com.streamchecker.vpn.ui.MapPinStatus
 import com.streamchecker.vpn.ui.PhoneSetupCollapseController
+import com.streamchecker.vpn.ui.QualityBadgeStyler
 import com.streamchecker.vpn.ui.ResultsAdapter
 import com.streamchecker.vpn.ui.TvCombinedCardLayoutPlanner
 import com.streamchecker.vpn.ui.TvFocusStyler
@@ -103,7 +105,7 @@ class MainActivity : AppCompatActivity() {
     private var availableServers: List<VpnServer> = emptyList()
     private var activeQuickFilter: LocationRegionFilter? = LocationRegionFilter.ALL
     private var showWorkingOnly: Boolean = false
-    private var comparisonSortMode: ComparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
+    private var comparisonSortMode: ComparisonSortMode = ComparisonSortMode.BEST_OVERALL
     private var showAllComparisonRows: Boolean = false
     private var suppressKeyTextWatcher: Boolean = false
     private var pendingVpnAction: (() -> Unit)? = null
@@ -271,9 +273,10 @@ class MainActivity : AppCompatActivity() {
 
         binding.chipGroupCompareSort.setOnCheckedStateChangeListener { _, checkedIds ->
             comparisonSortMode = when (checkedIds.firstOrNull()) {
+                R.id.chipCompareLatency -> ComparisonSortMode.LOWEST_LATENCY
                 R.id.chipCompareSpeed -> ComparisonSortMode.HIGHEST_SPEED
                 R.id.chipCompareLoad -> ComparisonSortMode.LOWEST_LOAD
-                else -> ComparisonSortMode.LOWEST_LATENCY
+                else -> ComparisonSortMode.BEST_OVERALL
             }
             renderResults(TestRunnerRepository.snapshot.value)
         }
@@ -295,6 +298,10 @@ class MainActivity : AppCompatActivity() {
                 showAllComparisonRows = false
                 startWireGuardAutoTest()
             }
+        }
+
+        binding.btnPauseResume.setOnClickListener {
+            togglePauseResume()
         }
 
         binding.btnTestCurrent.setOnClickListener {
@@ -457,6 +464,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        tv.btnTvPauseResume.setOnClickListener {
+            togglePauseResume()
+        }
+
         tv.btnTvTestCurrent.setOnClickListener {
             val config = buildConfigOrWarn(requireVpnCredentials = false) ?: return@setOnClickListener
             ContextCompat.startForegroundService(
@@ -481,6 +492,11 @@ class MainActivity : AppCompatActivity() {
         tv.btnTvFilterMeAfrica.setOnClickListener { applyQuickLocationFilter(LocationRegionFilter.ME_AFRICA) }
         tv.btnTvFilterMore.setOnClickListener { openVendorAndLocationsDialog() }
 
+        tv.btnTvSortBest.setOnClickListener {
+            comparisonSortMode = ComparisonSortMode.BEST_OVERALL
+            updateTvSortButtons()
+            renderResults(TestRunnerRepository.snapshot.value)
+        }
         tv.btnTvSortLatency.setOnClickListener {
             comparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
             updateTvSortButtons()
@@ -511,6 +527,17 @@ class MainActivity : AppCompatActivity() {
                 tv.btnTvStartStop.requestFocus()
             }
         }
+    }
+
+    private fun togglePauseResume() {
+        val snap = TestRunnerRepository.snapshot.value
+        if (!snap.isRunning) return
+        val intent = if (snap.isPaused) {
+            TestRunnerForegroundService.resumeIntent(this)
+        } else {
+            TestRunnerForegroundService.pauseIntent(this)
+        }
+        startService(intent)
     }
 
     private fun applyQuickLocationFilter(filter: LocationRegionFilter) {
@@ -610,6 +637,7 @@ class MainActivity : AppCompatActivity() {
     private fun updateTvSortButtons() {
         if (!isTvMode) return
         val tv = binding.tvDashboard
+        TvFocusStyler.styleToggleButton(tv.btnTvSortBest, comparisonSortMode == ComparisonSortMode.BEST_OVERALL)
         TvFocusStyler.styleToggleButton(tv.btnTvSortLatency, comparisonSortMode == ComparisonSortMode.LOWEST_LATENCY)
         TvFocusStyler.styleToggleButton(tv.btnTvSortSpeed, comparisonSortMode == ComparisonSortMode.HIGHEST_SPEED)
         TvFocusStyler.styleToggleButton(tv.btnTvSortLoad, comparisonSortMode == ComparisonSortMode.LOWEST_LOAD)
@@ -697,10 +725,12 @@ class MainActivity : AppCompatActivity() {
         val tilAddr = view.findViewById<TextInputLayout>(R.id.tilSettingsWgAddress)
         val etAddr = view.findViewById<TextInputEditText>(R.id.etSettingsWgAddress)
         val chipGroupSample = view.findViewById<ChipGroup>(R.id.chipGroupSettingsSampleSize)
+        val swSmartOrder = view.findViewById<MaterialSwitch>(R.id.switchSettingsSmartOrder)
         val swStop = view.findViewById<MaterialSwitch>(R.id.switchSettingsStopOnFirst)
 
         etUa.setText(prefs.userAgent)
         etFilter.setText(prefs.channelFilter)
+        swSmartOrder.isChecked = prefs.smartTestOrder
         swStop.isChecked = prefs.stopOnFirstWorking
 
         val initialSampleChip = when {
@@ -799,6 +829,7 @@ class MainActivity : AppCompatActivity() {
             .setPositiveButton("Save") { _, _ ->
                 prefs.userAgent = etUa.text?.toString().orEmpty()
                 prefs.channelFilter = etFilter.text?.toString().orEmpty()
+                prefs.smartTestOrder = swSmartOrder.isChecked
                 prefs.stopOnFirstWorking = swStop.isChecked
                 prefs.streamSampleBytes = when (chipGroupSample.checkedChipId) {
                     R.id.chipSettingsSample2m -> TestConfig.SAMPLE_2_MB
@@ -860,8 +891,9 @@ class MainActivity : AppCompatActivity() {
         val uaLabel = prefs.userAgent.substringBefore('/').substringBefore(' ').take(18)
         val filterPart = prefs.channelFilter.takeIf { it.isNotBlank() }?.let { " • Filter: $it" } ?: ""
         val samplePart = TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)
+        val orderPart = if (prefs.smartTestOrder) " • Smart order" else ""
         val modePart = if (prefs.stopOnFirstWorking) "Stop on first" else "Test all"
-        binding.tvAdvancedSummary.text = "UA: $uaLabel$filterPart • $samplePart • $modePart • Tap ⚙"
+        binding.tvAdvancedSummary.text = "UA: $uaLabel$filterPart • $samplePart$orderPart • $modePart • Tap ⚙"
     }
 
     private fun selectVendor(vendor: VpnVendor, savePrevious: Boolean, forceRefreshApi: Boolean) {
@@ -1336,7 +1368,15 @@ class MainActivity : AppCompatActivity() {
 
                     if (snap.isRunning) {
                         binding.btnStartStop.text = "Stop (${snap.currentIndex}/${snap.totalLocations})"
+                        binding.btnTestCurrent.visibility = View.GONE
+                        binding.btnPauseResume.visibility = View.VISIBLE
+                        binding.btnPauseResume.text = if (snap.isPaused) "Resume" else "Pause"
+                        val pauseColor = if (snap.isPaused) Color.parseColor("#34D399") else Color.parseColor("#FBBF24")
+                        binding.btnPauseResume.setTextColor(pauseColor)
+                        binding.btnPauseResume.strokeColor = ColorStateList.valueOf(pauseColor)
                     } else {
+                        binding.btnTestCurrent.visibility = View.VISIBLE
+                        binding.btnPauseResume.visibility = View.GONE
                         updateLocationsSummaryUi()
                     }
                     binding.btnTestCurrent.isEnabled = !snap.isRunning
@@ -1352,8 +1392,24 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             binding.progressRunner.isIndeterminate = true
                         }
+                        val etaText = if (snap.isPaused) {
+                            "\u23F8 Paused"
+                        } else {
+                            RunEtaTracker.formatEtaShort(snap.etaRemainingMs)
+                        }
+                        if (etaText.isNotBlank()) {
+                            binding.tvRunnerEta.visibility = View.VISIBLE
+                            binding.tvRunnerEta.text = etaText
+                            binding.tvRunnerEta.setTextColor(
+                                if (snap.isPaused) Color.parseColor("#FBBF24")
+                                else ContextCompat.getColor(this@MainActivity, R.color.surfshark_teal)
+                            )
+                        } else {
+                            binding.tvRunnerEta.visibility = View.GONE
+                        }
                     } else {
                         binding.progressRunner.visibility = View.GONE
+                        binding.tvRunnerEta.visibility = View.GONE
                     }
 
                     renderResults(snap)
@@ -1380,7 +1436,22 @@ class MainActivity : AppCompatActivity() {
 
         renderWorkingComparison(snap)
 
+        val bestRankMap: Map<String, Int> = if (comparisonSortMode == ComparisonSortMode.BEST_OVERALL) {
+            WorkingComparisonHelper.buildForGraph(snap.results, ComparisonSortMode.BEST_OVERALL)
+                ?.rows
+                ?.associate { (it.server?.id ?: it.location) to it.rank }
+                .orEmpty()
+        } else {
+            emptyMap()
+        }
+
         val passComparator = when (comparisonSortMode) {
+            ComparisonSortMode.BEST_OVERALL ->
+                compareBy<LocationTestResult> { res ->
+                    bestRankMap[res.server?.id ?: res.location] ?: Int.MAX_VALUE
+                }
+                    .thenBy { it.check?.streamTtfbMs ?: Long.MAX_VALUE }
+                    .thenByDescending { it.check?.streamSpeedKbps ?: 0 }
             ComparisonSortMode.LOWEST_LATENCY ->
                 compareBy<LocationTestResult> { it.check?.streamTtfbMs ?: Long.MAX_VALUE }
                     .thenByDescending { it.check?.streamSpeedKbps ?: 0 }
@@ -1494,15 +1565,28 @@ class MainActivity : AppCompatActivity() {
             tv.tvTvConfigDetail.text = if (snap.connectedWireGuardServer != null) {
                 "\u2713 Connected: ${snap.connectedWireGuardServer}"
             } else {
-                "UA: ${prefs.userAgent} • Sample: ${TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)} • Press here / ⚙ to edit config"
+                val orderTag = if (prefs.smartTestOrder) "Smart order" else "A–Z order"
+                "UA: ${prefs.userAgent} • ${TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)} • $orderTag • Press here / ⚙"
             }
         }
 
         if (snap.isRunning) {
             tv.btnTvStartStop.text = "Stop (${snap.currentIndex}/${snap.totalLocations})"
+            tv.btnTvPauseResume.visibility = View.VISIBLE
+            tv.btnTvPauseResume.text = if (snap.isPaused) "Resume" else "Pause"
+            val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
+            val accent = if (snap.isPaused) Color.parseColor("#34D399") else Color.parseColor("#FBBF24")
+            TvFocusStyler.styleActionButton(
+                button = tv.btnTvPauseResume,
+                isPrimaryFilled = false,
+                restingStrokeColor = accent,
+                restingFillColor = darkBg,
+                restingTextColor = accent
+            )
         } else {
             val count = selectedServers.size
             tv.btnTvStartStop.text = if (count > 0) "Start Test ($count)" else "Start Test"
+            tv.btnTvPauseResume.visibility = View.GONE
         }
         tv.btnTvTestCurrent.isEnabled = !snap.isRunning
         tv.btnTvDisconnect.visibility = if (snap.connectedWireGuardServer != null) View.VISIBLE else View.GONE
@@ -1517,8 +1601,24 @@ class MainActivity : AppCompatActivity() {
             } else {
                 tv.progressTvRunner.isIndeterminate = true
             }
+            val etaText = if (snap.isPaused) {
+                "\u23F8 Paused"
+            } else {
+                RunEtaTracker.formatEtaShort(snap.etaRemainingMs)
+            }
+            if (etaText.isNotBlank()) {
+                tv.tvTvRunnerEta.visibility = View.VISIBLE
+                tv.tvTvRunnerEta.text = etaText
+                tv.tvTvRunnerEta.setTextColor(
+                    if (snap.isPaused) Color.parseColor("#FBBF24")
+                    else ContextCompat.getColor(this, R.color.surfshark_teal)
+                )
+            } else {
+                tv.tvTvRunnerEta.visibility = View.GONE
+            }
         } else {
             tv.progressTvRunner.visibility = View.GONE
+            tv.tvTvRunnerEta.visibility = View.GONE
         }
 
         // Earth Map pins: live test results if a test has started/completed, else preview of selected locations
@@ -1685,8 +1785,12 @@ class MainActivity : AppCompatActivity() {
                     } else {
                         "${c.streamSpeedKbps} kbps"
                     }
+                    val tier = WorkingComparisonHelper.classifyQualityTier(c.streamSpeedKbps)
                     appendLine("Latency (TTFB): ${c.streamTtfbMs} ms")
                     appendLine("Download Speed: $speedStr")
+                    if (tier.badge.isNotBlank()) {
+                        appendLine("Quality Readiness: ${tier.label} (${tier.badge})")
+                    }
                     appendLine("Format: ${c.streamFormatDetected ?: "Stream"} (${c.streamBytesRead / 1024} KB sampled)")
                     c.testedChannelName?.takeIf { it.isNotBlank() }?.let { appendLine("Channel: $it") }
                     c.usedUserAgent?.takeIf { it.isNotBlank() }?.let { appendLine("User-Agent: $it") }
@@ -1741,7 +1845,9 @@ class MainActivity : AppCompatActivity() {
         binding.cardWorkingComparison.visibility = View.VISIBLE
         binding.tvComparisonTitle.text = "Latency, Speed & Load (${summary.rows.size} working)"
         binding.tvComparisonHighlights.text = buildString {
-            append("\u26A1 Lowest latency: ${GeoLocationLookup.formatFlagAndCity(summary.lowestLatency.server, summary.lowestLatency.location)} (${summary.lowestLatency.latencyMs}ms)")
+            val bestTier = summary.bestOverall.qualityTier.badge.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""
+            append("\u2605 Best overall: ${GeoLocationLookup.formatFlagAndCity(summary.bestOverall.server, summary.bestOverall.location)} (${summary.bestOverall.overallScorePercent}/100$bestTier)")
+            append("\n\u26A1 Lowest latency: ${GeoLocationLookup.formatFlagAndCity(summary.lowestLatency.server, summary.lowestLatency.location)} (${summary.lowestLatency.latencyMs}ms)")
             append("\n\uD83D\uDE80 Highest speed: ${GeoLocationLookup.formatFlagAndCity(summary.highestSpeed.server, summary.highestSpeed.location)} (${summary.highestSpeed.speedKbps} kbps)")
             summary.lowestLoad?.let { bestLoad ->
                 append("\n\uD83D\uDCCA Lowest load: ${GeoLocationLookup.formatFlagAndCity(bestLoad.server, bestLoad.location)} (${bestLoad.serverLoadPercent}%)")
@@ -1770,9 +1876,11 @@ class MainActivity : AppCompatActivity() {
             val flag = GeoLocationLookup.resolveCountryFlag(row.server, row.location)
             rowView.findViewById<TextView>(R.id.tvCompLocation).text =
                 if (flag.isNotBlank()) "$flag ${row.location}" else row.location
+            QualityBadgeStyler.bind(rowView.findViewById(R.id.tvCompQualityBadge), row.qualityTier)
 
             val tvBadges = rowView.findViewById<TextView>(R.id.tvCompBadges)
             val badges = buildList {
+                if (row.isBestOverall) add("\u2605 Best")
                 if (row.isLowestLatency) add("\u26A1 Low ms")
                 if (row.isHighestSpeed) add("\uD83D\uDE80 Fast")
                 if (row.isLowestLoad) add("\uD83D\uDCCA Low load")
@@ -1935,6 +2043,7 @@ class MainActivity : AppCompatActivity() {
             userAgent = prefs.userAgent,
             channelFilter = prefs.channelFilter,
             stopOnFirstWorking = prefs.stopOnFirstWorking,
+            smartTestOrder = prefs.smartTestOrder,
             streamReadTargetBytes = prefs.streamSampleBytes
         )
     }

@@ -20,17 +20,37 @@
         android:paddingHorizontal="7dp"
         android:paddingVertical="5dp">
 
-        <!-- Country Flag + City Name Only (full tile width for crisp 2-per-row legibility) -->
-        <TextView
-            android:id="@+id/tvTvWorkFlagCity"
+        <!-- Country Flag + City Name + Quality Readiness Badge -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:text="🇩🇪 Frankfurt"
-            android:textColor="@color/text_primary"
-            android:textSize="11.5sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvTvWorkFlagCity"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="🇩🇪 Frankfurt"
+                android:textColor="@color/text_primary"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvTvWorkQualityBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="4dp"
+                android:paddingVertical="1dp"
+                android:text="FHD"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- Latency Bar Row -->
         <LinearLayout

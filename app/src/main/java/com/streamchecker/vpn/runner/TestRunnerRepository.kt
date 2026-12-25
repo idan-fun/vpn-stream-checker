@@ -25,11 +25,13 @@ object TestRunnerRepository {
         _snapshot.update { prev ->
             RunnerSnapshot(
                 isRunning = true,
+                isPaused = false,
                 stopOnFirstWorking = stopOnFirstWorking,
                 connectedWireGuardServer = prev.connectedWireGuardServer,
                 currentLocation = null,
                 currentIndex = 0,
                 totalLocations = locations.size,
+                etaRemainingMs = null,
                 statusMessage = "Starting test across ${locations.size} location(s)...",
                 results = locations.map { LocationTestResult(location = it) },
                 workingLocationFound = null
@@ -43,11 +45,13 @@ object TestRunnerRepository {
         _snapshot.update { prev ->
             RunnerSnapshot(
                 isRunning = true,
+                isPaused = false,
                 stopOnFirstWorking = stopOnFirstWorking,
                 connectedWireGuardServer = prev.connectedWireGuardServer,
                 currentLocation = null,
                 currentIndex = 0,
                 totalLocations = servers.size,
+                etaRemainingMs = null,
                 statusMessage = "Starting test across ${servers.size} location(s)...",
                 results = servers.map { server ->
                     LocationTestResult(
@@ -77,6 +81,20 @@ object TestRunnerRepository {
         log(message)
     }
 
+    fun setPaused(paused: Boolean, message: String? = null) {
+        _snapshot.update {
+            it.copy(
+                isPaused = paused,
+                statusMessage = message ?: it.statusMessage
+            )
+        }
+        if (message != null) log(message)
+    }
+
+    fun updateEta(remainingMs: Long?) {
+        _snapshot.update { it.copy(etaRemainingMs = remainingMs) }
+    }
+
     fun setConnectedWireGuardServer(label: String?) {
         _snapshot.update { it.copy(connectedWireGuardServer = label) }
     }
@@ -98,6 +116,8 @@ object TestRunnerRepository {
         _snapshot.update {
             it.copy(
                 isRunning = false,
+                isPaused = false,
+                etaRemainingMs = null,
                 statusMessage = message,
                 workingLocationFound = workingLocation ?: it.workingLocationFound
             )

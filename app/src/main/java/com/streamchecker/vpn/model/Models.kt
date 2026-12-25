@@ -190,6 +190,7 @@ data class TestConfig(
     val userAgent: String = AUTO_USER_AGENT,
     val channelFilter: String = "",
     val stopOnFirstWorking: Boolean = false,
+    val smartTestOrder: Boolean = true,
     val postConnectDelaySec: Int = 0,
     val maxSampleChannels: Int = 3,
     val streamReadTargetBytes: Int = DEFAULT_STREAM_SAMPLE_BYTES,
@@ -222,11 +223,13 @@ data class TestConfig(
 
 data class RunnerSnapshot(
     val isRunning: Boolean = false,
+    val isPaused: Boolean = false,
     val stopOnFirstWorking: Boolean = false,
     val connectedWireGuardServer: String? = null,
     val currentLocation: String? = null,
     val currentIndex: Int = 0,
     val totalLocations: Int = 0,
+    val etaRemainingMs: Long? = null,
     val statusMessage: String = "Ready",
     val results: List<LocationTestResult> = emptyList(),
     val workingLocationFound: String? = null

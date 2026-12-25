@@ -89,6 +89,7 @@ class TvLocationsCardAdapter(
     inner class WorkingHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val card: MaterialCardView = itemView as MaterialCardView
         private val tvFlagCity: TextView = itemView.findViewById(R.id.tvTvWorkFlagCity)
+        private val tvQualityBadge: TextView = itemView.findViewById(R.id.tvTvWorkQualityBadge)
         private val barLatency: LinearProgressIndicator = itemView.findViewById(R.id.barTvWorkLatency)
         private val tvLatencyVal: TextView = itemView.findViewById(R.id.tvTvWorkLatencyVal)
         private val barSpeed: LinearProgressIndicator = itemView.findViewById(R.id.barTvWorkSpeed)
@@ -100,6 +101,7 @@ class TvLocationsCardAdapter(
             val row = entry.row
             val result = entry.result
             tvFlagCity.text = GeoLocationLookup.formatFlagAndCity(result.server, result.location)
+            QualityBadgeStyler.bind(tvQualityBadge, row.qualityTier)
 
             val safeMaxLat = entry.maxLatencyMs.coerceAtLeast(1L).toDouble()
             barLatency.progress = ((row.latencyMs.toDouble() / safeMaxLat) * 100.0).toInt().coerceIn(8, 100)

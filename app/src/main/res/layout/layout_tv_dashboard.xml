@@ -103,6 +103,22 @@
                     android:textStyle="bold" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTvPauseResume"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="38dp"
+                    android:layout_marginEnd="6dp"
+                    android:insetTop="0dp"
+                    android:insetBottom="0dp"
+                    android:paddingHorizontal="11dp"
+                    android:text="Pause"
+                    android:textColor="#FBBF24"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold"
+                    android:visibility="gone"
+                    app:strokeColor="#FBBF24" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/btnTvTestCurrent"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="wrap_content"
@@ -320,6 +336,17 @@
                         android:text="Ready"
                         android:textColor="@color/text_primary"
                         android:textSize="11.5sp" />
+
+                    <TextView
+                        android:id="@+id/tvTvRunnerEta"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="~35s left"
+                        android:textColor="@color/surfshark_teal"
+                        android:textSize="11sp"
+                        android:textStyle="bold"
+                        android:visibility="gone" />
                 </LinearLayout>
 
                 <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -389,7 +416,7 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <!-- Right Column: Single Combined Locations + Latency/Speed Card (Strictly Non-Overflowing) -->
+        <!-- Right Column: Single Combined Locations + Latency/Speed/Load Card (Strictly Non-Overflowing) -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/cardTvCombinedLocations"
             android:layout_width="0dp"
@@ -410,7 +437,7 @@
                 android:orientation="vertical"
                 android:padding="10dp">
 
-                <!-- Header Row: Title + Latency / Speed / Load Sort Buttons -->
+                <!-- Header Row: Title + Best / Lat / Spd / Load Sort Buttons -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -424,54 +451,69 @@
                         android:id="@+id/tvTvCombinedTitle"
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
+                        android:layout_marginEnd="4dp"
                         android:layout_weight="1"
                         android:ellipsize="end"
                         android:maxLines="1"
-                        android:text="Locations &amp; Speed"
+                        android:text="Locations"
                         android:textColor="@color/surfshark_teal"
-                        android:textSize="13sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btnTvSortBest"
+                        style="@style/Widget.Material3.Button.OutlinedButton"
+                        android:layout_width="wrap_content"
+                        android:layout_height="27dp"
+                        android:layout_marginEnd="3dp"
+                        android:insetTop="0dp"
+                        android:insetBottom="0dp"
+                        android:minWidth="0dp"
+                        android:nextFocusDown="@id/rvTvCombinedLocations"
+                        android:paddingHorizontal="6dp"
+                        android:text="Best"
+                        android:textSize="9.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvSortLatency"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_height="27dp"
+                        android:layout_marginEnd="3dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
                         android:nextFocusDown="@id/rvTvCombinedLocations"
-                        android:paddingHorizontal="7dp"
-                        android:text="Latency"
-                        android:textSize="10sp" />
+                        android:paddingHorizontal="6dp"
+                        android:text="Lat"
+                        android:textSize="9.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvSortSpeed"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
-                        android:layout_marginEnd="4dp"
+                        android:layout_height="27dp"
+                        android:layout_marginEnd="3dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
                         android:nextFocusDown="@id/rvTvCombinedLocations"
-                        android:paddingHorizontal="7dp"
-                        android:text="Speed"
-                        android:textSize="10sp" />
+                        android:paddingHorizontal="6dp"
+                        android:text="Spd"
+                        android:textSize="9.5sp" />
 
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/btnTvSortLoad"
                         style="@style/Widget.Material3.Button.OutlinedButton"
                         android:layout_width="wrap_content"
-                        android:layout_height="28dp"
+                        android:layout_height="27dp"
                         android:insetTop="0dp"
                         android:insetBottom="0dp"
                         android:minWidth="0dp"
                         android:nextFocusDown="@id/rvTvCombinedLocations"
-                        android:paddingHorizontal="7dp"
+                        android:paddingHorizontal="6dp"
                         android:text="Load"
-                        android:textSize="10sp" />
+                        android:textSize="9.5sp" />
                 </LinearLayout>
 
                 <!-- Micro Legend + Interaction Hint -->

@@ -3,7 +3,7 @@
 An open-source Android & Google TV network diagnostic app that automatically switches across WireGuard VPN server locations to test which routes can load and play your M3U/M3U+, HLS (`.m3u8`), or MPEG-TS (`.ts`) stream without HTTP `403` / `511` / `884` / geo-block errors — **with zero Accessibility permissions, zero root, and zero ads**.
 
 - **Download & Full Usage Guide (GitHub Pages):** https://idan-fun.github.io/vpn-stream-checker/
-- **Direct APK Download (v1.3.5):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
+- **Direct APK Download (v1.3.6):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
 - **Privacy Policy:** https://idan-fun.github.io/vpn-stream-checker/privacy-policy.html
 - **Buy Me a Tea (Optional Tip via PayPal.Me):** https://paypal.me/IdanDrinksTea
 
@@ -12,10 +12,10 @@ An open-source Android & Google TV network diagnostic app that automatically swi
 ## Key Features
 
 - **Multi-Vendor Embedded WireGuard:** Built-in live server catalogs for **Surfshark**, **NordVPN (NordLynx)**, **Mullvad**, and **IVPN**, plus universal `.conf` / `.zip` import for **Proton VPN, Windscribe, AirVPN**, or any custom WireGuard server (with automatic vendor detection and built-in setup guides).
-- **Real Media Byte Verification:** Uses HTTP/1.1 (`HttpURLConnection`) with explicit cross-scheme redirects, cookie persistence, `AUTO` media-player User-Agent probing (`TiviMate`, `IPTVSmartersPro`, `Lavf`, `VLC`, etc.), Xtream Codes `player_api.php` connection checks, dummy channel filtering, and `.ts` → `.m3u8` fallback.
-- **Latency, Speed & Server Load Graph:** Visual triple-bar chart and side-by-side comparison of startup latency (`ms`), media download speed (`kbps` / `Mbps`), and VPN server load (`%`) across working locations, with configurable sample sizes (`96 KB`, `512 KB`, `1 MB`, `2 MB`), plus automatic collapse of VPN/stream fields, one-tap quick region filters, country flags, and a collapsible live **Global Earth Map** on phones & tablets.
-- **Last Worked Category:** Automatically remembers which locations worked per vendor so you can re-test only your working locations with one tap.
-- **Dedicated Google TV Dashboard & Phone ↔ TV Sync:** Simplified 10-foot Google TV layout featuring high-contrast luminous D-pad focus highlights, one-click **Get Config from Phone** (PBKDF2 + AES-256-GCM 4-digit PIN Wi-Fi transfer), quick D-pad location filter buttons, a live **Global Earth Map** (highlighting the focused city pin), and a bounded, navigable **Locations, Latency, Speed & Load** card.
+- **Smart & Fast Media Verification:** Prioritizes **Last Worked** and nearby low-load servers first (toggleable in Settings), shows live **ETA remaining** with **Pause / Resume** mid-scan, and verifies real MPEG-TS / HLS video bytes (`TiviMate`, `IPTVSmartersPro`, `Lavf`, `VLC` User-Agents, Xtream active connection checks, `.ts` → `.m3u8` fallback).
+- **Best Overall Ranking, Quality Badges & Triple-Bar Graphs:** Ranks working locations by composite **Best Overall** score (or Latency, Speed, Load), labels each working route with `4K` / `FHD` / `HD` / `SD` bitrate readiness badges, and plots Latency (`ms`), Speed (`Mbps`), and Server Load (`%`) side-by-side.
+- **Last Worked & One-Tap Quick Filters:** Automatically remembers working locations per vendor and lets you switch regions or re-test proven servers with one tap on both TV and Phone.
+- **Dedicated Google TV Dashboard & Phone ↔ TV Sync:** 10-foot Google TV layout with luminous D-pad focus highlights, 4-digit PIN AES-256-GCM Wi-Fi sync, live **Global Earth Map** (also available as a collapsible card on Phone), and a bounded 2-per-row navigable **Locations & Metrics** card.
 - **Privacy-First:** No ads, no analytics trackers, no cloud backend. All keys and URLs stay on your device.
 
 ---
