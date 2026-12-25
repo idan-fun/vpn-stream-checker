@@ -36,7 +36,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
-import com.google.android.material.card.MaterialCardView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -44,9 +43,6 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
-import com.streamchecker.vpn.billing.TipBillingEvent
-import com.streamchecker.vpn.billing.TipBillingManager
-import com.streamchecker.vpn.billing.TipBillingUiState
 import com.streamchecker.vpn.billing.TipCatalog
 import com.streamchecker.vpn.databinding.ActivityMainBinding
 import com.streamchecker.vpn.model.LocationTestResult
@@ -71,7 +67,6 @@ import com.streamchecker.vpn.vpn.VendorSetupGuides
 import com.streamchecker.vpn.vpn.VpnServerCatalog
 import com.streamchecker.vpn.vpn.WireGuardConfParser
 import com.streamchecker.vpn.vpn.WireGuardVpnManager
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.Closeable
 import java.text.SimpleDateFormat
@@ -83,7 +78,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PrefsStore
     private lateinit var adapter: ResultsAdapter
-    private lateinit var tipBilling: TipBillingManager
     private val catalog = VpnServerCatalog()
 
     private var currentVendor: VpnVendor = VpnVendor.SURFSHARK
@@ -130,30 +124,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         prefs = PrefsStore(this)
-        tipBilling = TipBillingManager(this, prefs)
         currentVendor = prefs.selectedVendor
         setupUi()
         restorePrefs()
         selectVendor(currentVendor, savePrevious = false, forceRefreshApi = true)
         observeRunnerState()
-        observeTipBillingEvents()
-        tipBilling.connectAndRefresh()
         requestNotificationPermissionIfNeeded()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        tipBilling.onResume()
     }
 
     override fun onPause() {
         savePrefsFromInputs()
         super.onPause()
-    }
-
-    override fun onDestroy() {
-        tipBilling.destroy()
-        super.onDestroy()
     }
 
     private fun connectToVpnServer(server: VpnServer) {
@@ -1147,145 +1128,35 @@ class MainActivity : AppCompatActivity() {
         toast("Copied $label to clipboard")
     }
 
-    private fun observeTipBillingEvents() {
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) {
-                tipBilling.events.collect { event ->
-                    when (event) {
-                        is TipBillingEvent.ThankYou -> {
-                            val coffeesLabel = if (event.totalTipsSent == 1) "1 coffee" else "${event.totalTipsSent} coffees"
-                            themedDialog("Thank You!", R.drawable.ic_coffee)
-                                .setMessage(
-                                    "Your ${event.tierTitle} tip was received via Google Play. " +
-                                        "Thank you for supporting VPN Stream Checker! ($coffeesLabel sent)"
-                                )
-                                .setPositiveButton("You're welcome!", null)
-                                .show()
-                        }
-                        TipBillingEvent.Pending -> {
-                            toast("Payment is pending in Google Play — thank you! It will complete automatically.")
-                        }
-                        TipBillingEvent.Canceled -> {
-                            // User backed out of Play Billing sheet; keep quiet.
-                        }
-                        is TipBillingEvent.Error -> {
-                            toast(event.message)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     private fun openTipJarDialog() {
-        val dialogView = LayoutInflater.from(this).inflate(R.layout.dialog_tip_jar, null)
-        val tvThanksBadge = dialogView.findViewById<TextView>(R.id.tvTipThanksBadge)
-        val progress = dialogView.findViewById<LinearProgressIndicator>(R.id.progressTipLoading)
-        val tvStatus = dialogView.findViewById<TextView>(R.id.tvTipStatus)
+        val inflater = LayoutInflater.from(this)
+        val dialogView = inflater.inflate(R.layout.dialog_tip_jar, null)
+        val tvHandle = dialogView.findViewById<TextView>(R.id.tvTipPayPalHandle)
+        val container = dialogView.findViewById<LinearLayout>(R.id.llTipOptionsContainer)
 
-        val cardSmall = dialogView.findViewById<MaterialCardView>(R.id.cardTipSmall)
-        val tvSmallEmoji = dialogView.findViewById<TextView>(R.id.tvTipSmallEmoji)
-        val tvSmallTitle = dialogView.findViewById<TextView>(R.id.tvTipSmallTitle)
-        val tvSmallSub = dialogView.findViewById<TextView>(R.id.tvTipSmallSubtitle)
-        val tvSmallPrice = dialogView.findViewById<TextView>(R.id.tvTipSmallPrice)
+        tvHandle.text = "paypal.me/${TipCatalog.PAYPAL_HANDLE}"
 
-        val cardMedium = dialogView.findViewById<MaterialCardView>(R.id.cardTipMedium)
-        val tvMediumEmoji = dialogView.findViewById<TextView>(R.id.tvTipMediumEmoji)
-        val tvMediumTitle = dialogView.findViewById<TextView>(R.id.tvTipMediumTitle)
-        val tvMediumSub = dialogView.findViewById<TextView>(R.id.tvTipMediumSubtitle)
-        val tvMediumPrice = dialogView.findViewById<TextView>(R.id.tvTipMediumPrice)
-
-        val cardLarge = dialogView.findViewById<MaterialCardView>(R.id.cardTipLarge)
-        val tvLargeEmoji = dialogView.findViewById<TextView>(R.id.tvTipLargeEmoji)
-        val tvLargeTitle = dialogView.findViewById<TextView>(R.id.tvTipLargeTitle)
-        val tvLargeSub = dialogView.findViewById<TextView>(R.id.tvTipLargeSubtitle)
-        val tvLargePrice = dialogView.findViewById<TextView>(R.id.tvTipLargePrice)
-
-        fun bindTierRow(
-            card: MaterialCardView,
-            tvEmoji: TextView,
-            tvTitle: TextView,
-            tvSub: TextView,
-            tvPrice: TextView,
-            productId: String,
-            state: TipBillingUiState
-        ) {
-            val row = state.tiers.firstOrNull { it.spec.productId == productId } ?: return
-            tvEmoji.text = row.spec.emoji
-            tvTitle.text = row.title
-            tvSub.text = row.spec.subtitle
-            tvPrice.text = row.formattedPrice ?: if (state.isLoading) "..." else "Unavailable"
-            card.isEnabled = row.isAvailable && !state.isLoading
-            card.alpha = if (row.isAvailable) 1.0f else 0.55f
+        var dialog: AlertDialog? = null
+        for (option in TipCatalog.options) {
+            val card = inflater.inflate(R.layout.item_tip_option, container, false)
+            card.findViewById<TextView>(R.id.tvTipOptionEmoji).text = option.emoji
+            card.findViewById<TextView>(R.id.tvTipOptionTitle).text = option.title
+            card.findViewById<TextView>(R.id.tvTipOptionSubtitle).text = option.subtitle
+            card.findViewById<TextView>(R.id.tvTipOptionAmount).text = option.amountLabel
             card.setOnClickListener {
-                if (row.isAvailable) {
-                    tipBilling.launchTipPurchase(this, productId)
-                }
+                dialog?.dismiss()
+                openExternalUrl(option.url)
             }
+            container.addView(card)
         }
 
-        val dialog = themedDialog("Buy Me a Coffee", R.drawable.ic_coffee)
+        dialog = themedDialog("Buy Me a Tea", R.drawable.ic_coffee)
             .setView(dialogView)
-            .setNeutralButton("Retry", null)
+            .setNeutralButton("Copy Link") { _, _ ->
+                copyToClipboard("PayPal.Me Link", TipCatalog.PAYPAL_BASE_URL)
+            }
             .setNegativeButton("Close", null)
             .create()
-
-        var collectJob: Job? = null
-        dialog.setOnShowListener {
-            val retryBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-            retryBtn.setOnClickListener {
-                tipBilling.connectAndRefresh()
-            }
-
-            collectJob = lifecycleScope.launch {
-                tipBilling.uiState.collect { state ->
-                    progress.visibility = if (state.isLoading) View.VISIBLE else View.GONE
-
-                    if (state.tipsSentCount > 0) {
-                        val label = if (state.tipsSentCount == 1) "1 coffee" else "${state.tipsSentCount} coffees"
-                        tvThanksBadge.text = "\u2764\uFE0F Thank you for supporting development! ($label sent)"
-                        tvThanksBadge.visibility = View.VISIBLE
-                    } else {
-                        tvThanksBadge.visibility = View.GONE
-                    }
-
-                    bindTierRow(
-                        cardSmall, tvSmallEmoji, tvSmallTitle, tvSmallSub, tvSmallPrice,
-                        TipCatalog.PRODUCT_TIP_SMALL, state
-                    )
-                    bindTierRow(
-                        cardMedium, tvMediumEmoji, tvMediumTitle, tvMediumSub, tvMediumPrice,
-                        TipCatalog.PRODUCT_TIP_MEDIUM, state
-                    )
-                    bindTierRow(
-                        cardLarge, tvLargeEmoji, tvLargeTitle, tvLargeSub, tvLargePrice,
-                        TipCatalog.PRODUCT_TIP_LARGE, state
-                    )
-
-                    if (!state.statusMessage.isNullOrBlank()) {
-                        tvStatus.text = state.statusMessage
-                        tvStatus.visibility = View.VISIBLE
-                    } else {
-                        tvStatus.visibility = View.GONE
-                    }
-
-                    retryBtn.visibility = if (!state.hasAnyPurchasableTier && !state.isLoading) {
-                        View.VISIBLE
-                    } else {
-                        View.GONE
-                    }
-                }
-            }
-
-            if (!tipBilling.uiState.value.hasAnyPurchasableTier) {
-                tipBilling.connectAndRefresh()
-            }
-        }
-
-        dialog.setOnDismissListener {
-            collectJob?.cancel()
-            collectJob = null
-        }
 
         dialog.show()
     }

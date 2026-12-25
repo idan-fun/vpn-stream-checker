@@ -54,7 +54,7 @@
                 android:layout_width="34dp"
                 android:layout_height="34dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Buy me a coffee"
+                android:contentDescription="Buy me a tea"
                 android:src="@drawable/ic_coffee" />
 
             <ImageButton
@@ -506,7 +506,7 @@
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="14dp"
             android:minHeight="36dp"
-            android:text="☕ Enjoying the app? Buy me a coffee"
+            android:text="🍵 Enjoying the app? Buy me a tea (PayPal.Me)"
             android:textColor="@color/surfshark_teal"
             android:textSize="12sp" />
 

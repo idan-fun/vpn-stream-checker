@@ -106,11 +106,6 @@ class PrefsStore(context: Context) {
             .putInt(KEY_STREAM_SAMPLE_BYTES, value.coerceIn(16_384, TestConfig.SAMPLE_2_MB))
             .apply()
 
-    /** Optional local count of coffees sent via Google Play Billing (purely for thank-you message). */
-    var tipsSentCount: Int
-        get() = prefs.getInt(KEY_TIPS_SENT_COUNT, 0)
-        set(value) = prefs.edit().putInt(KEY_TIPS_SENT_COUNT, value.coerceAtLeast(0)).apply()
-
     fun exportSyncPayload(sourceDevice: String): com.streamchecker.vpn.sync.SyncPayload {
         val vendorMap = VpnVendor.entries.associateWith { vendor ->
             com.streamchecker.vpn.sync.SyncVendorConfig(
@@ -164,6 +159,5 @@ class PrefsStore(context: Context) {
         private const val KEY_USER_AGENT = "user_agent"
         private const val KEY_STOP_ON_FIRST = "stop_on_first_v4"
         private const val KEY_STREAM_SAMPLE_BYTES = "stream_sample_bytes"
-        private const val KEY_TIPS_SENT_COUNT = "tips_sent_count"
     }
 }

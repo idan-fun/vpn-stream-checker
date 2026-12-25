@@ -19,5 +19,5 @@ description: Core security, release, UI, and Play Store guardrails for VPN Strea
 
 ## Architecture, Build & Play Store Constraints
 - Never reintroduce Accessibility permissions, Watch Mode, or AdMob/ad SDKs.
-- Monetization uses Google Play Billing Library 9+ (`com.android.billingclient:billing` Java artifact — avoid `-ktx` while on Kotlin 1.9.x) for optional consumable tips only (`tip_coffee_small`, `tip_coffee_medium`, `tip_coffee_large`), with zero locked features.
+- Optional tips use direct external PayPal.Me links (`https://paypal.me/IdanDrinksTea`) labeled **"Buy Me a Tea"** (never "Donate"/"Donation"), opening externally via TV-safe `openExternalUrl(...)`, with zero locked features and no Play Billing SDK.
 - Keep `compileSdk = 36`, `targetSdk = 36`, 16 KB aligned WireGuard native libs, and Google's Maven Central mirror (`https://maven-central.storage-download.googleapis.com/maven2/`) ahead of `mavenCentral()` in `settings.gradle.kts` to prevent HTTP 429 build failures.

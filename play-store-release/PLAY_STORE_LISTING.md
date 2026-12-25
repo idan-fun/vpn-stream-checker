@@ -55,18 +55,13 @@ Google Play requires a declaration because the app uses Android's `VpnService` (
 
 ### C. Data Safety Form (App Content → Data Safety)
 - **Does your app collect or share any of the required user data types?** → **No**
-  *(All preferences, stream URLs, and WireGuard keys remain stored strictly on-device in private SharedPreferences with `allowBackup=false`; no developer servers or analytics SDKs exist. Optional in-app tips are processed entirely by Google Play Billing without sending any payment or purchase data to a developer backend.)*
+  *(All preferences, stream URLs, and WireGuard keys remain stored strictly on-device in private SharedPreferences with `allowBackup=false`; no developer servers, billing SDKs, or analytics SDKs exist.)*
 
-### D. Optional In-App Tips Setup (Monetize → Products → One-time products / In-app products)
-The app includes a **Buy Me a Coffee** tip jar using **Google Play Billing Library 9.2.1** (100% optional tips — zero locked features). To activate the tip buttons and receive payouts:
-1. In Google Play Console, go to **Setup → Payments profile** and link your bank/payout account (also complete tax info so Google Play can pay out proceeds).
-2. Upload `play-store-release/vpn-stream-checker-release.aab` to **Internal testing** or **Closed testing** first (Play Console unlocks In-app product creation once an AAB containing Play Billing is uploaded).
-3. Go to **Monetize with Play → Products → One-time products** (or **In-app products**) and create these **3 active one-time products** with **exact Product IDs**:
-   - `tip_coffee_small` — Name: `Small Coffee`, Description: `Optional small coffee tip to support VPN Stream Checker development.`, Suggested price: `$1.99`
-   - `tip_coffee_medium` — Name: `Double Espresso`, Description: `Optional coffee tip to support VPN Stream Checker updates.`, Suggested price: `$4.99`
-   - `tip_coffee_large` — Name: `Bag of Coffee Beans`, Description: `Optional generous coffee tip to support future releases.`, Suggested price: `$9.99`
-   *(Note: Google Play treats all 3 as one-time products; the app automatically consumes each tip via `consumeAsync()` so it is acknowledged immediately and can be sent more than once.)*
-4. **Testing tips without charging real money:** Add your Google email under **Setup → License testing** in Play Console, install the build from your **Internal testing** track, tap the ☕ icon, and use Google Play's **"Test card, always approves"** payment method.
+### D. Optional Peer-to-Peer Tip Link (PayPal.Me)
+The app includes a completely optional **"Buy Me a Tea"** dialog linking externally to `https://paypal.me/IdanDrinksTea` (with `$3`, `$5`, `$10`, and custom amount shortcuts, plus a Copy Link button for Google TV):
+- **Zero locked features or digital perks:** 100% of app features are free and unlocked for every user.
+- **No Play Billing products needed:** The `com.android.vending.BILLING` permission and Google Play Billing SDK have been removed, so no Play Console in-app product setup is required.
+- **Review note:** If Google Play reviewers ask about the external link, confirm that it is a purely voluntary peer-to-peer tip ("Buy Me a Tea") that unlocks no in-app content, features, or subscriptions and is not labeled as a charitable donation.
 
 ### E. Screenshots Required (Phone)
 Take **at least 2 screenshots** on your Android phone (portrait `16:9` or `9:16`, PNG/JPG) showing:
@@ -89,4 +84,4 @@ Take **at least 2 screenshots** on your Android phone (portrait `16:9` or `9:16`
    - Data Safety → No data collected or shared by the app
    - VpnService & Foreground Service declarations (use text above)
 5. Complete **Main store listing** with the copy above, `icon-512x512.png`, `feature-graphic-1024x500.png`, and 2+ phone screenshots.
-6. Upload `play-store-release/vpn-stream-checker-release.aab` (version `1.2.8`, `versionCode 11`) to **Internal testing** or **Closed testing** (14 days with 12+ testers on new personal accounts; organization accounts can publish straight to **Production**), enable **Play App Signing**, then create the 3 tip products in Section 3D above before submitting for review.
+6. Upload `play-store-release/vpn-stream-checker-release.aab` (version `1.2.9`, `versionCode 12`) to **Internal testing** or **Closed testing** (14 days with 12+ testers on new personal accounts; organization accounts can publish straight to **Production**), enable **Play App Signing**, and submit for review.
