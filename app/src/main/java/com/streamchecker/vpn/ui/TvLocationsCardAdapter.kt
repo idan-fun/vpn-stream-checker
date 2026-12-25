@@ -17,30 +17,30 @@ import java.util.Locale
 
 sealed class TvLocationCardEntry {
     abstract val id: String
-    abstract val pinId: String
-    abstract val result: LocationTestResult
 
     data class Working(
         override val id: String,
-        override val pinId: String,
+        val pinId: String,
         val row: WorkingComparisonRow,
-        override val result: LocationTestResult,
+        val result: LocationTestResult,
         val maxLatencyMs: Long
     ) : TvLocationCardEntry()
 
+    data object Divider : TvLocationCardEntry() {
+        override val id: String = "__divider__"
+    }
+
     data class Pill(
         override val id: String,
-        override val pinId: String,
-        override val result: LocationTestResult
+        val pinId: String,
+        val result: LocationTestResult
     ) : TvLocationCardEntry()
 }
 
 /**
- * Bounded, D-pad navigable RecyclerView adapter for the TV Locations + Metrics card.
- * Working locations sit at the top (full-width span = 2) with Latency, Speed & Load bars;
- * remaining locations sit below in compact 2-column flag+city pills (span = 1).
- * Uses DiffUtil with stable item identity so D-pad focus and scroll position remain steady
- * while live test results update.
+ * Bounded, D-pad navigable 2-column RecyclerView adapter for the TV Locations + Metrics card.
+ * Both working locations (with Latency, Speed & Load bars) and remaining locations (flag+city pills)
+ * render two per row (span = 1), separated by a subtle full-width non-focusable divider when both exist.
  */
 class TvLocationsCardAdapter(
     private val onItemClick: (LocationTestResult) -> Unit,
@@ -57,6 +57,7 @@ class TvLocationsCardAdapter(
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
         is TvLocationCardEntry.Working -> VIEW_TYPE_WORKING
+        is TvLocationCardEntry.Divider -> VIEW_TYPE_DIVIDER
         is TvLocationCardEntry.Pill -> VIEW_TYPE_PILL
     }
 
@@ -65,6 +66,9 @@ class TvLocationsCardAdapter(
         return when (viewType) {
             VIEW_TYPE_WORKING -> WorkingHolder(
                 inflater.inflate(R.layout.item_tv_working_bar, parent, false)
+            )
+            VIEW_TYPE_DIVIDER -> DividerHolder(
+                inflater.inflate(R.layout.item_tv_section_divider, parent, false)
             )
             else -> PillHolder(
                 inflater.inflate(R.layout.item_tv_location_pill, parent, false)
@@ -75,9 +79,12 @@ class TvLocationsCardAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (val entry = getItem(position)) {
             is TvLocationCardEntry.Working -> (holder as WorkingHolder).bind(entry)
+            is TvLocationCardEntry.Divider -> Unit
             is TvLocationCardEntry.Pill -> (holder as PillHolder).bind(entry)
         }
     }
+
+    class DividerHolder(itemView: View) : RecyclerView.ViewHolder(itemView)
 
     inner class WorkingHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
         private val card: MaterialCardView = itemView as MaterialCardView
@@ -175,5 +182,6 @@ class TvLocationsCardAdapter(
     companion object {
         const val VIEW_TYPE_WORKING = 1
         const val VIEW_TYPE_PILL = 2
+        const val VIEW_TYPE_DIVIDER = 3
     }
 }

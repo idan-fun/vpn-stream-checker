@@ -416,7 +416,7 @@ class MainActivity : AppCompatActivity() {
             restingTextColor = teal
         )
 
-        // Bounded D-pad navigable Locations & Metrics RecyclerView (working = span 2, pills = span 1)
+        // Bounded D-pad navigable 2-column Locations & Metrics RecyclerView (2 locations per row; divider spans 2)
         val locationsAdapter = TvLocationsCardAdapter(
             onItemClick = { item -> showLocationDetailsDialog(item) },
             onItemFocusChanged = { pinId, hasFocus ->
@@ -426,7 +426,7 @@ class MainActivity : AppCompatActivity() {
         val gridLm = GridLayoutManager(this, 2).apply {
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int {
-                    return if (locationsAdapter.getItemViewType(position) == TvLocationsCardAdapter.VIEW_TYPE_WORKING) {
+                    return if (locationsAdapter.getItemViewType(position) == TvLocationsCardAdapter.VIEW_TYPE_DIVIDER) {
                         2
                     } else {
                         1
@@ -1597,7 +1597,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         val maxLatencyMs = (workingPairs.maxOfOrNull { it.first.latencyMs } ?: 1L).coerceAtLeast(1L)
-        val entries = buildList<TvLocationCardEntry>(workingPairs.size + otherItems.size) {
+        val entries = buildList<TvLocationCardEntry>(workingPairs.size + otherItems.size + 1) {
             for ((row, result) in workingPairs) {
                 val key = result.server?.id ?: result.location
                 add(
@@ -1609,6 +1609,9 @@ class MainActivity : AppCompatActivity() {
                         maxLatencyMs = maxLatencyMs
                     )
                 )
+            }
+            if (workingPairs.isNotEmpty() && otherItems.isNotEmpty()) {
+                add(TvLocationCardEntry.Divider)
             }
             for (item in otherItems) {
                 val key = item.server?.id ?: item.location
@@ -1630,20 +1633,25 @@ class MainActivity : AppCompatActivity() {
     private fun updateTvCombinedFooter() {
         if (!isTvMode) return
         val tv = binding.tvDashboard
-        val total = tvLocationsAdapter?.itemCount ?: 0
-        val lm = tvLocationsLayoutManager
-        val first = lm?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
-        val last = lm?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
-        if (total == 0) {
+        val list = tvLocationsAdapter?.currentList.orEmpty()
+        val dividerIdx = list.indexOfFirst { it is TvLocationCardEntry.Divider }
+        val locationTotal = if (dividerIdx >= 0) list.size - 1 else list.size
+        if (locationTotal <= 0) {
             tv.tvTvCombinedOverflow.text = TvCombinedCardLayoutPlanner.formatNavigationStatus(0, 0, 0)
             return
         }
-        val safeFirst = if (first == RecyclerView.NO_POSITION) 0 else first
-        val safeLast = if (last == RecyclerView.NO_POSITION) (total - 1) else last
+        val lm = tvLocationsLayoutManager
+        val firstRaw = lm?.findFirstVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        val lastRaw = lm?.findLastVisibleItemPosition() ?: RecyclerView.NO_POSITION
+        val safeFirstRaw = if (firstRaw == RecyclerView.NO_POSITION) 0 else firstRaw
+        val safeLastRaw = if (lastRaw == RecyclerView.NO_POSITION) (list.size - 1) else lastRaw
+
+        val firstLoc = if (dividerIdx in 0 until safeFirstRaw) safeFirstRaw - 1 else safeFirstRaw
+        val lastLoc = if (dividerIdx in 0..safeLastRaw) (safeLastRaw - 1).coerceAtLeast(0) else safeLastRaw
         tv.tvTvCombinedOverflow.text = TvCombinedCardLayoutPlanner.formatNavigationStatus(
-            firstVisibleIndex = safeFirst,
-            lastVisibleIndex = safeLast,
-            totalCount = total
+            firstVisibleIndex = firstLoc.coerceIn(0, locationTotal - 1),
+            lastVisibleIndex = lastLoc.coerceIn(0, locationTotal - 1),
+            totalCount = locationTotal
         )
     }
 
