@@ -329,6 +329,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        tv.llTvConfigSummaryRow.setOnClickListener { openAdvancedSettingsDialog() }
         tv.btnTvGetConfigFromPhone.setOnClickListener { openLanSyncDialog() }
 
         tv.btnTvStartStop.setOnClickListener {
@@ -540,6 +541,14 @@ class MainActivity : AppCompatActivity() {
     private fun openAdvancedSettingsDialog() {
         savePrefsFromInputs()
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_advanced_settings, null)
+        val llTvConfig = view.findViewById<LinearLayout>(R.id.llSettingsTvConfig)
+        val chipGroupTvVendor = view.findViewById<ChipGroup>(R.id.chipGroupSettingsTvVendor)
+        val tilTvWgKey = view.findViewById<TextInputLayout>(R.id.tilSettingsTvWgKey)
+        val etTvWgKey = view.findViewById<TextInputEditText>(R.id.etSettingsTvWgKey)
+        val btnTvImportConf = view.findViewById<MaterialButton>(R.id.btnSettingsTvImportConf)
+        val btnTvPasteUrl = view.findViewById<MaterialButton>(R.id.btnSettingsTvPasteUrl)
+        val etTvStreamUrl = view.findViewById<TextInputEditText>(R.id.etSettingsTvStreamUrl)
+
         val etUa = view.findViewById<TextInputEditText>(R.id.etSettingsUserAgent)
         val etFilter = view.findViewById<TextInputEditText>(R.id.etSettingsChannelFilter)
         val tilAddr = view.findViewById<TextInputLayout>(R.id.tilSettingsWgAddress)
@@ -559,13 +568,64 @@ class MainActivity : AppCompatActivity() {
         }
         chipGroupSample.check(initialSampleChip)
 
-        if (currentVendor.requiresAccountAddress) {
-            tilAddr.visibility = View.VISIBLE
-            tilAddr.hint = "${currentVendor.displayName} WireGuard IP (e.g., 10.66.x.y/32)"
-            etAddr.setText(prefs.getInterfaceAddress(currentVendor))
-        } else {
-            tilAddr.visibility = View.GONE
+        var selectedVendorInDialog = currentVendor
+
+        fun refreshVendorFieldsFor(vendor: VpnVendor) {
+            if (vendor.requiresAccountAddress) {
+                tilAddr.visibility = View.VISIBLE
+                tilAddr.hint = "${vendor.displayName} WireGuard IP (e.g., 10.66.x.y/32)"
+                etAddr.setText(prefs.getInterfaceAddress(vendor))
+            } else {
+                tilAddr.visibility = View.GONE
+            }
+            if (isTvMode) {
+                tilTvWgKey.visibility = if (vendor == VpnVendor.CUSTOM) View.GONE else View.VISIBLE
+                tilTvWgKey.hint = "${vendor.displayName} WireGuard Private Key or .conf"
+                etTvWgKey.setText(prefs.getPrivateKey(vendor))
+            }
         }
+
+        if (isTvMode) {
+            llTvConfig.visibility = View.VISIBLE
+            etTvStreamUrl.setText(prefs.m3uUrl)
+
+            val initialVendorChip = when (currentVendor) {
+                VpnVendor.SURFSHARK -> R.id.chipSettingsTvSurfshark
+                VpnVendor.NORDVPN -> R.id.chipSettingsTvNord
+                VpnVendor.MULLVAD -> R.id.chipSettingsTvMullvad
+                VpnVendor.IVPN -> R.id.chipSettingsTvIvpn
+                VpnVendor.CUSTOM -> R.id.chipSettingsTvCustom
+            }
+            chipGroupTvVendor.check(initialVendorChip)
+            chipGroupTvVendor.setOnCheckedStateChangeListener { _, checkedIds ->
+                val picked = when (checkedIds.firstOrNull()) {
+                    R.id.chipSettingsTvNord -> VpnVendor.NORDVPN
+                    R.id.chipSettingsTvMullvad -> VpnVendor.MULLVAD
+                    R.id.chipSettingsTvIvpn -> VpnVendor.IVPN
+                    R.id.chipSettingsTvCustom -> VpnVendor.CUSTOM
+                    else -> VpnVendor.SURFSHARK
+                }
+                if (picked != selectedVendorInDialog) {
+                    selectedVendorInDialog = picked
+                    refreshVendorFieldsFor(picked)
+                }
+            }
+
+            btnTvPasteUrl.setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+                if (!text.isNullOrEmpty()) {
+                    etTvStreamUrl.setText(text)
+                    toast("Pasted URL from clipboard")
+                } else {
+                    toast("Clipboard is empty")
+                }
+            }
+        } else {
+            llTvConfig.visibility = View.GONE
+        }
+
+        refreshVendorFieldsFor(selectedVendorInDialog)
 
         view.findViewById<Chip>(R.id.chipSettingsUaAuto).setOnClickListener {
             etUa.setText(TestConfig.AUTO_USER_AGENT)
@@ -583,7 +643,15 @@ class MainActivity : AppCompatActivity() {
             etUa.setText("VLC/3.0.20 LibVLC/3.0.20")
         }
 
-        themedDialog("Advanced Settings", R.drawable.ic_settings)
+        val dialogTitle = if (isTvMode) "Config & Settings" else "Advanced Settings"
+        var settingsDialog: AlertDialog? = null
+
+        btnTvImportConf.setOnClickListener {
+            settingsDialog?.dismiss()
+            launchWireGuardFilePicker()
+        }
+
+        settingsDialog = themedDialog(dialogTitle, R.drawable.ic_settings)
             .setView(view)
             .setPositiveButton("Save") { _, _ ->
                 prefs.userAgent = etUa.text?.toString().orEmpty()
@@ -595,14 +663,54 @@ class MainActivity : AppCompatActivity() {
                     R.id.chipSettingsSample512k -> TestConfig.SAMPLE_512_KB
                     else -> TestConfig.SAMPLE_96_KB
                 }
-                if (currentVendor.requiresAccountAddress) {
-                    prefs.setInterfaceAddress(currentVendor, etAddr.text?.toString().orEmpty())
+
+                if (isTvMode) {
+                    val newUrl = etTvStreamUrl.text?.toString()?.trim().orEmpty()
+                    prefs.m3uUrl = newUrl
+                    binding.etM3uUrl.setText(newUrl)
+
+                    val rawKeyInput = etTvWgKey.text?.toString().orEmpty().trim()
+                    if (WireGuardConfParser.looksLikeConf(rawKeyInput)) {
+                        val parsed = WireGuardConfParser.parseConf(rawKeyInput, "TV Config")
+                        if (parsed != null) {
+                            applyImportedConfigs(listOf(parsed), sourceNote = "TV config")
+                            updateAdvancedSummaryUi()
+                            renderTvDashboard(TestRunnerRepository.snapshot.value)
+                            return@setPositiveButton
+                        }
+                    }
+
+                    if (selectedVendorInDialog != VpnVendor.CUSTOM) {
+                        prefs.setPrivateKey(selectedVendorInDialog, rawKeyInput)
+                    }
+                    if (selectedVendorInDialog.requiresAccountAddress) {
+                        prefs.setInterfaceAddress(selectedVendorInDialog, etAddr.text?.toString().orEmpty())
+                    }
+
+                    if (selectedVendorInDialog != currentVendor) {
+                        selectVendor(selectedVendorInDialog, savePrevious = false, forceRefreshApi = true)
+                    } else {
+                        suppressKeyTextWatcher = true
+                        binding.etWgPrivateKey.setText(prefs.getPrivateKey(currentVendor))
+                        suppressKeyTextWatcher = false
+                        updateVendorStatusLabel()
+                        updateLocationsSummaryUi()
+                    }
+                    updateAdvancedSummaryUi()
+                    renderTvDashboard(TestRunnerRepository.snapshot.value)
+                    toast("TV config saved")
+                } else {
+                    if (currentVendor.requiresAccountAddress) {
+                        prefs.setInterfaceAddress(currentVendor, etAddr.text?.toString().orEmpty())
+                    }
+                    updateAdvancedSummaryUi()
+                    updateVendorStatusLabel()
                 }
-                updateAdvancedSummaryUi()
-                updateVendorStatusLabel()
             }
             .setNegativeButton("Cancel", null)
-            .show()
+            .create()
+
+        settingsDialog.show()
     }
 
     private fun updateAdvancedSummaryUi() {
@@ -614,7 +722,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun selectVendor(vendor: VpnVendor, savePrevious: Boolean, forceRefreshApi: Boolean) {
-        if (savePrevious && currentVendor != VpnVendor.CUSTOM) {
+        if (savePrevious && !isTvMode && currentVendor != VpnVendor.CUSTOM) {
             prefs.setPrivateKey(currentVendor, binding.etWgPrivateKey.text?.toString().orEmpty())
         }
         currentVendor = vendor
@@ -1176,7 +1284,7 @@ class MainActivity : AppCompatActivity() {
             (currentVendor != VpnVendor.CUSTOM && WireGuardConfParser.isRawPrivateKey(prefs.getPrivateKey(currentVendor)))
 
         if (!hasUrl || !hasKey) {
-            tv.tvTvConfigSummary.text = "Ready to sync — press 'Get Config from Phone'"
+            tv.tvTvConfigSummary.text = "Get Config from Phone — or press here / ⚙ to enter key & URL"
             tv.tvTvConfigDetail.text = buildString {
                 append(if (hasKey) "✓ ${currentVendor.displayName} key ready" else "⚠ Missing VPN key")
                 append("  •  ")
@@ -1193,7 +1301,7 @@ class MainActivity : AppCompatActivity() {
             tv.tvTvConfigDetail.text = if (snap.connectedWireGuardServer != null) {
                 "\u2713 Connected: ${snap.connectedWireGuardServer}"
             } else {
-                "UA: ${prefs.userAgent} • Sample: ${TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)}"
+                "UA: ${prefs.userAgent} • Sample: ${TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)} • Press here / ⚙ to edit config"
             }
         }
 
