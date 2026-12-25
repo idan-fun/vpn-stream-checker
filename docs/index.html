@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VPN Stream Checker — Android &amp; Google TV</title>
+  <meta name="description" content="Test your M3U, HLS, and MPEG-TS stream URLs across WireGuard VPN server locations on Android and Google TV. Zero ads, zero tracking, zero Accessibility permissions." />
+  <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
+  <style>
+    :root {
+      --bg: #0f1419;
+      --surface: #182028;
+      --card: #1f2a35;
+      --teal: #1ec6c6;
+      --teal-dark: #129999;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+      --pass: #2ea043;
+      --warn: #d29922;
+      --divider: #2b3642;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 20px;
+    }
+    header {
+      background: linear-gradient(180deg, #16212b 0%, var(--bg) 100%);
+      border-bottom: 1px solid var(--divider);
+      padding: 28px 0 44px;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 32px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      color: var(--text);
+    }
+    .brand img {
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      border: 1px solid var(--divider);
+    }
+    .nav-links {
+      display: flex;
+      gap: 18px;
+      font-size: 0.92rem;
+      flex-wrap: wrap;
+    }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--teal); text-decoration: none; }
+    .hero {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 28px;
+      align-items: center;
+    }
+    @media (max-width: 780px) {
+      .hero { grid-template-columns: 1fr; }
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(30, 198, 198, 0.14);
+      color: var(--teal);
+      border: 1px solid rgba(30, 198, 198, 0.35);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      margin-bottom: 14px;
+    }
+    h1 {
+      margin: 0 0 12px;
+      font-size: clamp(1.9rem, 4vw, 2.6rem);
+      line-height: 1.18;
+    }
+    .lead {
+      color: var(--muted);
+      font-size: 1.03rem;
+      margin: 0 0 22px;
+    }
+    .cta-row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 0.96rem;
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn-primary {
+      background: var(--teal);
+      color: #041f20;
+    }
+    .btn-primary:hover { background: #29dada; }
+    .btn-outline {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--divider);
+    }
+    .btn-outline:hover { border-color: var(--teal); color: var(--teal); }
+    .meta-note {
+      margin-top: 12px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .hero-art {
+      border-radius: 16px;
+      overflow: hidden;
+      border: 1px solid var(--divider);
+      background: var(--surface);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    }
+    .hero-art img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    section {
+      padding: 40px 0;
+      border-bottom: 1px solid var(--divider);
+    }
+    h2 {
+      margin: 0 0 18px;
+      font-size: 1.45rem;
+      color: var(--text);
+    }
+    h3 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+      color: var(--teal);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .step-list {
+      display: grid;
+      gap: 14px;
+    }
+    .step {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .step-num {
+      flex: 0 0 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: rgba(30, 198, 198, 0.16);
+      color: var(--teal);
+      border: 1px solid rgba(30, 198, 198, 0.4);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .step-body h3 { margin-bottom: 4px; color: var(--text); }
+    .step-body p, .step-body li { color: var(--muted); font-size: 0.93rem; }
+    .step-body ul { margin: 8px 0 0; padding-left: 18px; }
+    code {
+      background: var(--bg);
+      border: 1px solid var(--divider);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.85em;
+      color: var(--teal);
+      word-break: break-all;
+    }
+    .sha-box {
+      margin-top: 14px;
+      background: var(--surface);
+      border: 1px solid var(--divider);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .vendor-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.9rem;
+    }
+    .vendor-table th, .vendor-table td {
+      text-align: left;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--divider);
+    }
+    .vendor-table th {
+      color: var(--teal);
+      background: var(--surface);
+      font-weight: 600;
+    }
+    .vendor-table td { color: var(--muted); }
+    .vendor-table td:first-child { color: var(--text); font-weight: 600; }
+    .notice {
+      background: rgba(210, 153, 34, 0.1);
+      border-left: 4px solid var(--warn);
+      border-radius: 8px;
+      padding: 14px 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    footer {
+      padding: 28px 0 44px;
+      color: var(--muted);
+      font-size: 0.86rem;
+      text-align: center;
+    }
+    footer .links {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="container">
+      <nav>
+        <div class="brand">
+          <img src="assets/icon-512x512.png" alt="VPN Stream Checker icon" />
+          <span>VPN Stream Checker</span>
+        </div>
+        <div class="nav-links">
+          <a href="#features">Features</a>
+          <a href="#install">Install</a>
+          <a href="#usage">Usage Guide</a>
+          <a href="#tv-sync">Google TV &amp; Sync</a>
+          <a href="privacy-policy.html">Privacy Policy</a>
+          <a href="https://github.com/idan-fun/vpn-stream-checker">GitHub</a>
+        </div>
+      </nav>
+
+      <div class="hero">
+        <div>
+          <span class="badge">v1.2.8 • Android 8.0+ &amp; Google TV • Free &amp; Ad-Free</span>
+          <h1>Find which VPN servers actually play your stream.</h1>
+          <p class="lead">
+            Automatically connect across WireGuard VPN locations, verify real MPEG-TS / HLS media delivery,
+            and compare startup latency &amp; download speed — with zero Accessibility permissions, zero root, and zero ads.
+          </p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="https://github.com/idan-fun/vpn-stream-checker/releases/latest/download/vpn-stream-checker-release.apk">
+              ⬇ Download APK (v1.2.8)
+            </a>
+            <a class="btn btn-outline" href="https://github.com/idan-fun/vpn-stream-checker/releases">
+              All Releases
+            </a>
+            <a class="btn btn-outline" href="https://github.com/idan-fun/vpn-stream-checker">
+              View Source
+            </a>
+          </div>
+          <div class="meta-note">
+            Signed release APK (~16 MB) • Works on Android Phones, Tablets &amp; Google TV / Android TV
+          </div>
+        </div>
+        <div class="hero-art">
+          <img src="assets/feature-graphic-1024x500.png" alt="VPN Stream Checker graphic" />
+        </div>
+      </div>
+
+      <div class="sha-box">
+        <strong>APK SHA-256 (v1.2.8):</strong>
+        <code>c89759a005ba1f2c41e6512cbdb8aa2378b0adc45af8e3b3eaa7fdab3647570a</code>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="features">
+      <h2>Key Features</h2>
+      <div class="grid">
+        <div class="card">
+          <h3>Multi-Vendor WireGuard</h3>
+          <p>Built-in live server catalogs for <strong>Surfshark</strong>, <strong>NordVPN (NordLynx)</strong>, <strong>Mullvad</strong>, and <strong>IVPN</strong>, plus universal <code>.conf</code> / <code>.zip</code> import for Proton VPN, Windscribe, AirVPN, or any WireGuard server.</p>
+        </div>
+        <div class="card">
+          <h3>Real Media Byte Checks</h3>
+          <p>Tests actual HTTP/1.1 playlist loading and live video byte delivery (MPEG-TS &amp; HLS), detects HTTP <code>403</code> / <code>429</code> / <code>511</code> / <code>884</code> blocks, and checks Xtream active connection limits.</p>
+        </div>
+        <div class="card">
+          <h3>Latency &amp; Speed Comparison</h3>
+          <p>When testing multiple servers, automatically compares every working location side-by-side by channel startup latency (<code>ms</code>) and throughput (<code>kbps</code> / <code>Mbps</code>), with configurable sample size (<code>96 KB</code> to <code>2 MB</code>).</p>
+        </div>
+        <div class="card">
+          <h3>Last Worked Quick Filter</h3>
+          <p>Saves which locations worked per VPN vendor so you can filter by <strong>Last Worked</strong> and re-benchmark only your proven servers in seconds.</p>
+        </div>
+        <div class="card">
+          <h3>Google TV + Local Wi-Fi Sync</h3>
+          <p>Runs natively on Google TV / Android TV with a 4-digit PIN, AES-256-GCM encrypted <strong>Phone ↔ TV</strong> local Wi-Fi sync — zero typing required on your TV remote.</p>
+        </div>
+        <div class="card">
+          <h3>100% Private &amp; On-Device</h3>
+          <p>No ads, no analytics trackers, no accounts, and no cloud servers. Your WireGuard keys and stream URLs never leave your device (except encrypted over local Wi-Fi when you explicitly use Sync).</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>How to Install the APK</h2>
+      <div class="step-list">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Android Phone or Tablet</h3>
+            <p>
+              Tap <a href="https://github.com/idan-fun/vpn-stream-checker/releases/latest/download/vpn-stream-checker-release.apk">Download APK (v1.2.8)</a> above,
+              open the downloaded <code>vpn-stream-checker-release.apk</code> file, allow <em>Install unknown apps</em> for your browser if prompted, and tap <strong>Install</strong>.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Google TV / Android TV</h3>
+            <p>
+              Install via <strong>Downloader</strong> (enter this page URL or the direct release APK link), <strong>Send Files to TV</strong>, or <code>adb install vpn-stream-checker-release.apk</code>.
+              Once installed, <strong>VPN Stream Checker</strong> appears directly in your Google TV <strong>Apps</strong> row.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="usage">
+      <h2>Usage Instructions</h2>
+      <div class="step-list">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Add Your WireGuard Key or Import a <code>.conf</code> / <code>.zip</code></h3>
+            <p>
+              Tap <strong>Import .conf</strong> (or paste your WireGuard Private Key directly). The app automatically detects your VPN provider, saves your key on-device, and loads that provider's live locations list.
+              You can also tap the <strong>?</strong> icon in the top bar for built-in provider guides:
+            </p>
+            <table class="vendor-table">
+              <thead>
+                <tr>
+                  <th>VPN Provider</th>
+                  <th>How to Get Credentials</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Surfshark</td>
+                  <td><code>my.surfshark.com</code> → VPN → Manual setup → WireGuard → generate key pair (copy Private Key or download any <code>.conf</code>).</td>
+                </tr>
+                <tr>
+                  <td>NordVPN (NordLynx)</td>
+                  <td>Generate a WireGuard/NordLynx manual config or extract your 44-char NordLynx private key and paste/import it.</td>
+                </tr>
+                <tr>
+                  <td>Mullvad</td>
+                  <td><code>mullvad.net/account/wireguard-config</code> → download any single <code>.conf</code> and import it once (auto-fills both your key and unique account IP).</td>
+                </tr>
+                <tr>
+                  <td>IVPN</td>
+                  <td><code>ivpn.net/account/wireguard-config</code> → generate a WireGuard config and import one <code>.conf</code> file (auto-fills key + account IP).</td>
+                </tr>
+                <tr>
+                  <td>Proton VPN, Windscribe, AirVPN &amp; Custom</td>
+                  <td>Download one or more WireGuard <code>.conf</code> files (or a <code>.zip</code> bundle) from your provider and tap <strong>Import .conf</strong>.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Choose Locations (or Test All by Default)</h3>
+            <p>
+              Tap the <strong>Locations</strong> row to switch VPN vendors, filter by region (<strong>All</strong>, <strong>Last Worked</strong>, <strong>1 / Country</strong>, Europe, ME &amp; Africa, Americas, Asia Pacific), or search by country/city and use <strong>Only Shown</strong> / <strong>+ Shown</strong>.
+            </p>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3>Enter Your Stream URL &amp; Start Testing</h3>
+            <ul>
+              <li>Paste your own authorized M3U/M3U+ playlist URL (e.g. <code>https://your-provider.example/get.php?username=USER&amp;password=PASS&amp;type=m3u_plus&amp;output=ts</code>) or any direct <code>.m3u8</code> / <code>.ts</code> stream URL (you can test with the public Mux demo stream: <code>https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8</code>).</li>
+              <li>Tap <strong>Start Test</strong> and accept Android's standard VPN connection prompt once.</li>
+              <li>Or tap <strong>Test Current</strong> to benchmark your active connection without switching VPN servers.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="step">
+          <div class="step-num">4</div>
+          <div class="step-body">
+            <h3>Compare Latency &amp; Speed, Then Connect</h3>
+            <ul>
+              <li>With <strong>Stop on first working</strong> OFF (default), the <strong>Latency &amp; Speed Comparison</strong> card ranks all working locations with visual bars and <strong>Latency / Speed</strong> sort toggles.</li>
+              <li>Tap any row in the comparison card (or <strong>Connect VPN Here</strong> on a result card) to connect WireGuard straight to that fastest server.</li>
+              <li>Open <strong>⚙ Advanced Settings</strong> to switch User-Agent (<code>AUTO</code>, TiviMate, IPTV Smarters, Lavf, VLC), filter by channel keyword, or raise the <strong>Stream Speed Sample Size</strong> to <code>512 KB</code>–<code>2 MB</code> when benchmarking your <strong>Last Worked</strong> list.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tv-sync">
+      <h2>Easy Sync Between Phone &amp; Google TV</h2>
+      <div class="step-list">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div class="step-body">
+            <h3>Open Sync on Google TV (Zero Typing!)</h3>
+            <p>
+              Make sure both devices are on the same home Wi-Fi/LAN (disconnect VPN briefly during sync).
+              On your Google TV, click the teal <strong>TV ↔ Phone Sync</strong> icon in the top bar — it automatically opens in <strong>Receive (PIN)</strong> mode and shows a large <strong>4-digit PIN</strong>.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div class="step-body">
+            <h3>Push Config from Your Phone</h3>
+            <p>
+              On your phone, tap the <strong>TV ↔ Phone Sync</strong> icon in <strong>Send</strong> mode.
+              Your Google TV is auto-discovered on Wi-Fi (or you can type the short IP:Port shown on the TV). Enter the <strong>4-digit PIN</strong> and tap <strong>Send Config Now</strong>.
+            </p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div class="step-body">
+            <h3>What Transfers (Encrypted End-to-End)</h3>
+            <p>
+              Your VPN vendor, WireGuard keys, imported custom <code>.conf</code> servers, stream URL, Advanced Settings, and <strong>Last Worked</strong> locations are encrypted with <strong>PBKDF2-HMAC-SHA256 + AES-256-GCM</strong> using your one-time PIN and transferred strictly over your local network.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="notice">
+        <strong>Independent Utility Notice:</strong> VPN Stream Checker is an independent network diagnostic tool and is not affiliated with, endorsed by, or sponsored by any VPN provider or media service. This app does not provide, host, or include any playlists, channels, or video streams — users must supply their own authorized URLs and VPN credentials.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      <div class="links">
+        <a href="https://github.com/idan-fun/vpn-stream-checker/releases/latest/download/vpn-stream-checker-release.apk">Download APK</a>
+        <a href="https://github.com/idan-fun/vpn-stream-checker">GitHub Repository</a>
+        <a href="privacy-policy.html">Privacy Policy</a>
+        <a href="https://github.com/idan-fun/vpn-stream-checker/issues">Report an Issue</a>
+      </div>
+      <div>VPN Stream Checker • Open-source Android &amp; Google TV diagnostic utility</div>
+    </div>
+  </footer>
+</body>
+</html>

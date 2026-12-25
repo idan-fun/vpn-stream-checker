@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.SurfsharkStreamTester" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/surfshark_teal</item>
+        <item name="colorOnPrimary">#041F20</item>
+        <item name="colorSecondary">@color/surfshark_teal_dark</item>
+        <item name="colorSecondaryContainer">#143B3E</item>
+        <item name="colorOnSecondaryContainer">@color/surfshark_teal</item>
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_card</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.SurfsharkStreamTester.AlertDialog</item>
+        <item name="android:windowBackground">@color/bg_dark</item>
+        <item name="android:statusBarColor">@color/bg_dark</item>
+        <item name="android:navigationBarColor">@color/bg_dark</item>
+    </style>
+
+    <style name="ThemeOverlay.SurfsharkStreamTester.AlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+        <item name="colorSurface">@color/surface_card</item>
+        <item name="colorSurfaceContainerHigh">@color/surface_card</item>
+        <item name="colorPrimary">@color/surfshark_teal</item>
+        <item name="colorOnSurface">@color/text_primary</item>
+        <item name="colorOnSurfaceVariant">@color/text_secondary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.SurfsharkStreamTester.DialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.SurfsharkStreamTester.DialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.SurfsharkStreamTester.DialogButton</item>
+    </style>
+
+    <style name="Widget.SurfsharkStreamTester.DialogButton" parent="Widget.Material3.Button.TextButton.Dialog">
+        <item name="android:textColor">@color/surfshark_teal</item>
+    </style>
+</resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#0F1419</color>
+    <color name="surface_dark">#182028</color>
+    <color name="surface_card">#1F2A35</color>
+    <color name="surfshark_teal">#1EC6C6</color>
+    <color name="surfshark_teal_dark">#129999</color>
+    <color name="text_primary">#F0F6FC</color>
+    <color name="text_secondary">#8B949E</color>
+    <color name="status_pass">#2EA043</color>
+    <color name="status_fail">#F85149</color>
+    <color name="status_warn">#D29922</color>
+    <color name="status_idle">#6E7681</color>
+    <color name="divider">#2B3642</color>
+</resources>

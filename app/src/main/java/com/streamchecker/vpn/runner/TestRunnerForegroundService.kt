@@ -1,0 +1,608 @@
+package com.streamchecker.vpn.runner
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.streamchecker.vpn.MainActivity
+import com.streamchecker.vpn.model.ExitIpInfo
+import com.streamchecker.vpn.model.LocationTestResult
+import com.streamchecker.vpn.model.TestConfig
+import com.streamchecker.vpn.model.TestStatus
+import com.streamchecker.vpn.model.VpnServer
+import com.streamchecker.vpn.model.VpnVendor
+import com.streamchecker.vpn.network.ExitIpChecker
+import com.streamchecker.vpn.network.StreamTester
+import com.streamchecker.vpn.storage.PrefsStore
+import com.streamchecker.vpn.vpn.VpnServerCatalog
+import com.streamchecker.vpn.vpn.WireGuardVpnManager
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Foreground Service orchestrating multi-vendor WireGuard location switching and stream testing.
+ */
+class TestRunnerForegroundService : Service() {
+
+    companion object {
+        const val ACTION_START_WIREGUARD_BATCH = "com.streamchecker.vpn.ACTION_START_WG_BATCH"
+        const val ACTION_TEST_CURRENT_ONLY = "com.streamchecker.vpn.ACTION_TEST_CURRENT_ONLY"
+        const val ACTION_CONNECT_SINGLE_WG = "com.streamchecker.vpn.ACTION_CONNECT_SINGLE_WG"
+        const val ACTION_DISCONNECT_WG = "com.streamchecker.vpn.ACTION_DISCONNECT_WG"
+        const val ACTION_STOP = "com.streamchecker.vpn.ACTION_STOP"
+
+        const val EXTRA_VENDOR = "vpn_vendor"
+        const val EXTRA_M3U_URL = "m3u_url"
+        const val EXTRA_SELECTED_IDS = "selected_server_ids"
+        const val EXTRA_TEST_ALL_LOCATIONS = "test_all_locations"
+        const val EXTRA_WG_PRIVATE_KEY = "wg_private_key"
+        const val EXTRA_WG_ADDRESS = "wg_address"
+        const val EXTRA_WG_DNS = "wg_dns"
+        const val EXTRA_USER_AGENT = "user_agent"
+        const val EXTRA_CHANNEL_FILTER = "channel_filter"
+        const val EXTRA_STOP_ON_FIRST = "stop_on_first"
+        const val EXTRA_STREAM_SAMPLE_BYTES = "stream_sample_bytes"
+        const val EXTRA_SINGLE_SERVER_ID = "single_server_id"
+
+        private const val CHANNEL_ID = "vpn_stream_checker_runner"
+        private const val ALERT_CHANNEL_ID = "vpn_stream_checker_alerts"
+        private const val NOTIFICATION_ID = 1042
+        private const val ALERT_NOTIFICATION_ID = 1043
+
+        fun startWireGuardBatchIntent(context: Context, config: TestConfig): Intent =
+            Intent(context, TestRunnerForegroundService::class.java).apply {
+                action = ACTION_START_WIREGUARD_BATCH
+                putExtra(EXTRA_VENDOR, config.vendor.name)
+                putExtra(EXTRA_M3U_URL, config.m3uUrl)
+                putStringArrayListExtra(EXTRA_SELECTED_IDS, ArrayList(config.selectedServerIds))
+                putExtra(EXTRA_TEST_ALL_LOCATIONS, config.testAllLocations)
+                putExtra(EXTRA_WG_PRIVATE_KEY, config.wireGuardPrivateKey)
+                putExtra(EXTRA_WG_ADDRESS, config.interfaceAddress)
+                putExtra(EXTRA_WG_DNS, config.interfaceDns)
+                putExtra(EXTRA_USER_AGENT, config.userAgent)
+                putExtra(EXTRA_CHANNEL_FILTER, config.channelFilter)
+                putExtra(EXTRA_STOP_ON_FIRST, config.stopOnFirstWorking)
+                putExtra(EXTRA_STREAM_SAMPLE_BYTES, config.streamReadTargetBytes)
+            }
+
+        fun testCurrentOnlyIntent(context: Context, config: TestConfig): Intent =
+            Intent(context, TestRunnerForegroundService::class.java).apply {
+                action = ACTION_TEST_CURRENT_ONLY
+                putExtra(EXTRA_M3U_URL, config.m3uUrl)
+                putExtra(EXTRA_USER_AGENT, config.userAgent)
+                putExtra(EXTRA_CHANNEL_FILTER, config.channelFilter)
+                putExtra(EXTRA_STREAM_SAMPLE_BYTES, config.streamReadTargetBytes)
+            }
+
+        fun connectSingleWireGuardIntent(
+            context: Context,
+            vendor: VpnVendor,
+            privateKey: String,
+            interfaceAddress: String,
+            interfaceDns: String,
+            serverId: String
+        ): Intent = Intent(context, TestRunnerForegroundService::class.java).apply {
+            action = ACTION_CONNECT_SINGLE_WG
+            putExtra(EXTRA_VENDOR, vendor.name)
+            putExtra(EXTRA_WG_PRIVATE_KEY, privateKey)
+            putExtra(EXTRA_WG_ADDRESS, interfaceAddress)
+            putExtra(EXTRA_WG_DNS, interfaceDns)
+            putExtra(EXTRA_SINGLE_SERVER_ID, serverId)
+        }
+
+        fun disconnectWireGuardIntent(context: Context): Intent =
+            Intent(context, TestRunnerForegroundService::class.java).apply {
+                action = ACTION_DISCONNECT_WG
+            }
+
+        fun stopIntent(context: Context): Intent =
+            Intent(context, TestRunnerForegroundService::class.java).apply {
+                action = ACTION_STOP
+            }
+    }
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var activeJob: Job? = null
+    private val streamTester = StreamTester()
+    private val ipChecker = ExitIpChecker()
+    private val catalog = VpnServerCatalog()
+    private val prefs by lazy { PrefsStore(this) }
+
+    private fun recordLastWorkedOutcome(server: VpnServer?, status: TestStatus) {
+        if (server == null) return
+        val prev = prefs.getLastWorkedServerIds(server.vendor)
+        val updated = LastWorkedTracker.applySingleResult(prev, server.id, status)
+        prefs.setLastWorkedServerIds(server.vendor, updated)
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        ensureNotificationChannels()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                activeJob?.cancel()
+                TestRunnerRepository.markFinished("Stopped by user")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            ACTION_DISCONNECT_WG -> {
+                activeJob?.cancel()
+                startForeground(NOTIFICATION_ID, buildNotification("Disconnecting WireGuard VPN..."))
+                activeJob = serviceScope.launch {
+                    WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                    TestRunnerRepository.markFinished("WireGuard VPN disconnected")
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+
+            ACTION_TEST_CURRENT_ONLY -> {
+                val url = intent.getStringExtra(EXTRA_M3U_URL).orEmpty()
+                val ua = intent.getStringExtra(EXTRA_USER_AGENT) ?: TestConfig.AUTO_USER_AGENT
+                val filter = intent.getStringExtra(EXTRA_CHANNEL_FILTER).orEmpty()
+                val sampleBytes = intent.getIntExtra(
+                    EXTRA_STREAM_SAMPLE_BYTES,
+                    TestConfig.DEFAULT_STREAM_SAMPLE_BYTES
+                )
+                startForeground(NOTIFICATION_ID, buildNotification("Testing current connection..."))
+                launchCurrentConnectionTest(url, ua, filter, sampleBytes)
+            }
+
+            ACTION_CONNECT_SINGLE_WG -> {
+                val vendor = VpnVendor.fromNameOrDefault(intent.getStringExtra(EXTRA_VENDOR))
+                val key = intent.getStringExtra(EXTRA_WG_PRIVATE_KEY).orEmpty()
+                val addr = intent.getStringExtra(EXTRA_WG_ADDRESS).orEmpty()
+                val dns = intent.getStringExtra(EXTRA_WG_DNS).orEmpty()
+                val serverId = intent.getStringExtra(EXTRA_SINGLE_SERVER_ID).orEmpty()
+                startForeground(NOTIFICATION_ID, buildNotification("Connecting WireGuard ($serverId)..."))
+                launchSingleWireGuardConnect(vendor, key, addr, dns, serverId)
+            }
+
+            ACTION_START_WIREGUARD_BATCH -> {
+                val vendor = VpnVendor.fromNameOrDefault(intent.getStringExtra(EXTRA_VENDOR))
+                val config = TestConfig(
+                    vendor = vendor,
+                    m3uUrl = intent.getStringExtra(EXTRA_M3U_URL).orEmpty(),
+                    selectedServerIds = intent.getStringArrayListExtra(EXTRA_SELECTED_IDS).orEmpty(),
+                    testAllLocations = intent.getBooleanExtra(EXTRA_TEST_ALL_LOCATIONS, true),
+                    wireGuardPrivateKey = intent.getStringExtra(EXTRA_WG_PRIVATE_KEY).orEmpty(),
+                    interfaceAddress = intent.getStringExtra(EXTRA_WG_ADDRESS).orEmpty(),
+                    interfaceDns = intent.getStringExtra(EXTRA_WG_DNS).orEmpty(),
+                    userAgent = intent.getStringExtra(EXTRA_USER_AGENT) ?: TestConfig.AUTO_USER_AGENT,
+                    channelFilter = intent.getStringExtra(EXTRA_CHANNEL_FILTER).orEmpty(),
+                    stopOnFirstWorking = intent.getBooleanExtra(EXTRA_STOP_ON_FIRST, false),
+                    streamReadTargetBytes = intent.getIntExtra(
+                        EXTRA_STREAM_SAMPLE_BYTES,
+                        TestConfig.DEFAULT_STREAM_SAMPLE_BYTES
+                    )
+                )
+                val desc = if (config.testAllLocations) "all ${vendor.displayName} locations" else "${config.selectedServerIds.size} ${vendor.displayName} locations"
+                startForeground(NOTIFICATION_ID, buildNotification("Testing $desc via WireGuard..."))
+                launchWireGuardBatchTest(config)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        activeJob?.cancel()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    private fun launchCurrentConnectionTest(
+        m3uUrl: String,
+        userAgent: String,
+        channelFilter: String,
+        sampleBytes: Int
+    ) {
+        activeJob?.cancel()
+        streamTester.clearSessionCache()
+        activeJob = serviceScope.launch {
+            try {
+                val activeServer = WireGuardVpnManager.activeServer
+                val label = when {
+                    activeServer != null -> "${activeServer.vendor.displayName}: ${activeServer.displayName()}"
+                    ipChecker.isVpnTransportActive(this@TestRunnerForegroundService) ->
+                        "Current VPN Connection"
+                    else ->
+                        "Current Connection (No VPN)"
+                }
+                TestRunnerRepository.resetForRun(listOf(label), stopOnFirstWorking = true)
+                TestRunnerRepository.updateResult(
+                    LocationTestResult(location = label, server = activeServer, status = TestStatus.TESTING_STREAM)
+                )
+                updateNotification("Checking exit IP & testing stream...")
+                val exitIp = ipChecker.fetchExitIp()
+                TestRunnerRepository.updateStatus("Testing playlist & live stream ($label)...", label, 1)
+
+                val check = streamTester.testM3uAndStream(
+                    m3uUrl = m3uUrl,
+                    userAgent = userAgent,
+                    channelFilter = channelFilter,
+                    targetReadBytes = sampleBytes
+                )
+                val status = when {
+                    check.overallPass -> TestStatus.PASS
+                    check.playlistOk -> TestStatus.PLAYLIST_ONLY_OK
+                    else -> TestStatus.FAIL
+                }
+                TestRunnerRepository.updateResult(
+                    LocationTestResult(
+                        location = label,
+                        server = activeServer,
+                        status = status,
+                        exitIp = exitIp,
+                        check = check
+                    )
+                )
+                recordLastWorkedOutcome(activeServer, status)
+                check.diagnosticTrace?.lines()?.forEach { TestRunnerRepository.log(it) }
+                val msg = if (check.overallPass) {
+                    "PASSED (${check.streamFormatDetected}, ${check.streamSpeedKbps} kbps, UA: ${check.usedUserAgent})"
+                } else {
+                    "FAILED: ${check.streamError ?: check.playlistError}"
+                }
+                TestRunnerRepository.markFinished(msg, if (check.overallPass) label else null)
+            } catch (_: CancellationException) {
+                TestRunnerRepository.markFinished("Test cancelled")
+            } catch (e: Exception) {
+                TestRunnerRepository.markFinished("Error: ${e.message}")
+            } finally {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun launchSingleWireGuardConnect(
+        vendor: VpnVendor,
+        privateKey: String,
+        interfaceAddress: String,
+        interfaceDns: String,
+        serverId: String
+    ) {
+        activeJob?.cancel()
+        activeJob = serviceScope.launch {
+            try {
+                TestRunnerRepository.updateStatus("Loading ${vendor.displayName} server...")
+                val servers = catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = false)
+                val server = catalog.findServer(serverId, servers)
+                if (server == null) {
+                    TestRunnerRepository.markFinished("No ${vendor.displayName} server matched '$serverId'")
+                    return@launch
+                }
+                val connectRes = WireGuardVpnManager.connect(
+                    context = this@TestRunnerForegroundService,
+                    fallbackPrivateKey = privateKey,
+                    fallbackAddress = interfaceAddress,
+                    fallbackDns = interfaceDns,
+                    server = server,
+                    isFirstInRun = true
+                )
+                if (connectRes.isFailure) {
+                    TestRunnerRepository.markFinished(
+                        "WireGuard connect failed: ${connectRes.exceptionOrNull()?.message}"
+                    )
+                    return@launch
+                }
+                val ip = waitForTunnelExitIp(previousIp = null, timeoutMs = 12_000L)
+                val label = "${vendor.displayName}: ${server.displayName()}"
+                TestRunnerRepository.setConnectedWireGuardServer(label)
+                TestRunnerRepository.markFinished(
+                    "Connected to $label" + (ip?.let { " (${it.shortLabel()})" } ?: "")
+                )
+            } catch (e: Exception) {
+                TestRunnerRepository.markFinished("Connect error: ${e.message}")
+            } finally {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private fun launchWireGuardBatchTest(config: TestConfig) {
+        activeJob?.cancel()
+        streamTester.clearSessionCache()
+        activeJob = serviceScope.launch {
+            val vendor = config.vendor
+            TestRunnerRepository.updateStatus("Updating live ${vendor.displayName} server list...")
+
+            val allServers: List<VpnServer> = try {
+                catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = vendor.hasLiveApi)
+            } catch (e: Exception) {
+                TestRunnerRepository.markFinished("Could not fetch ${vendor.displayName} servers: ${e.message}")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return@launch
+            }
+
+            val targetServers: List<VpnServer> = if (config.testAllLocations || config.selectedServerIds.isEmpty()) {
+                allServers
+            } else {
+                val idSet = config.selectedServerIds.map { it.lowercase() }.toSet()
+                allServers.filter { idSet.contains(it.id.lowercase()) || idSet.contains(it.endpointHost.lowercase()) }
+            }
+
+            if (targetServers.isEmpty()) {
+                TestRunnerRepository.markFinished("No ${vendor.displayName} servers available to test.")
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return@launch
+            }
+
+            TestRunnerRepository.resetForRun(
+                locations = targetServers.map { it.displayName() },
+                stopOnFirstWorking = config.stopOnFirstWorking
+            )
+            TestRunnerRepository.log(
+                "${vendor.displayName} catalog ready: ${allServers.size} total; testing ${targetServers.size} location(s)"
+            )
+
+            var previousIp: String? = ipChecker.fetchExitIp()?.ip
+            ipChecker.evictConnections()
+
+            var firstWorking: String? = null
+            var hasCachedChannels = false
+
+            try {
+                for ((index, server) in targetServers.withIndex()) {
+                    if (!isActive) break
+                    val stepLabel = "${index + 1}/${targetServers.size}"
+                    val displayLoc = server.displayName()
+
+                    TestRunnerRepository.updateStatus(
+                        message = "[$stepLabel] Connecting ${vendor.displayName} -> $displayLoc...",
+                        currentLocation = displayLoc,
+                        currentIndex = index + 1
+                    )
+                    TestRunnerRepository.updateResult(
+                        LocationTestResult(
+                            location = displayLoc,
+                            server = server,
+                            status = TestStatus.CONNECTING_VPN
+                        )
+                    )
+                    updateNotification("[$stepLabel] Connecting to $displayLoc...")
+
+                    val connRes = WireGuardVpnManager.connect(
+                        context = this@TestRunnerForegroundService,
+                        fallbackPrivateKey = config.wireGuardPrivateKey,
+                        fallbackAddress = config.interfaceAddress,
+                        fallbackDns = config.interfaceDns,
+                        server = server,
+                        isFirstInRun = (index == 0)
+                    )
+                    if (connRes.isFailure) {
+                        val err = connRes.exceptionOrNull()?.message ?: "WireGuard tunnel error"
+                        TestRunnerRepository.updateResult(
+                            LocationTestResult(
+                                location = displayLoc,
+                                server = server,
+                                status = TestStatus.VPN_ERROR,
+                                note = err
+                            )
+                        )
+                        recordLastWorkedOutcome(server, TestStatus.VPN_ERROR)
+                        TestRunnerRepository.log("[$stepLabel] $displayLoc WG error: $err")
+                        continue
+                    }
+
+                    TestRunnerRepository.setConnectedWireGuardServer("${vendor.displayName}: $displayLoc")
+                    ipChecker.evictConnections()
+
+                    val exitIpTimeout = if (index == 0) 14_000L else 9_000L
+                    val exitIp = waitForTunnelExitIp(previousIp = previousIp, timeoutMs = exitIpTimeout)
+                    val handshakeActive = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService) > 0L
+
+                    if (exitIp == null && !handshakeActive) {
+                        val tx = WireGuardVpnManager.getTxBytes(this@TestRunnerForegroundService)
+                        val rx = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService)
+                        TestRunnerRepository.updateResult(
+                            LocationTestResult(
+                                location = displayLoc,
+                                server = server,
+                                status = TestStatus.VPN_ERROR,
+                                note = "WireGuard handshake failed (tx=${tx}B, rx=${rx}B) — verify your ${vendor.displayName} key & address"
+                            )
+                        )
+                        recordLastWorkedOutcome(server, TestStatus.VPN_ERROR)
+                        TestRunnerRepository.log("[$stepLabel] $displayLoc handshake failed (tx=${tx}B, rx=${rx}B)")
+                        continue
+                    }
+
+                    if (exitIp != null) previousIp = exitIp.ip
+                    if (config.postConnectDelaySec > 0) delay(config.postConnectDelaySec * 1000L)
+
+                    TestRunnerRepository.updateStatus(
+                        message = "[$stepLabel] Testing stream via $displayLoc" +
+                            (exitIp?.let { " (${it.shortLabel()})" } ?: "") + "...",
+                        currentLocation = displayLoc,
+                        currentIndex = index + 1
+                    )
+                    TestRunnerRepository.updateResult(
+                        LocationTestResult(
+                            location = displayLoc,
+                            server = server,
+                            status = TestStatus.TESTING_STREAM,
+                            exitIp = exitIp
+                        )
+                    )
+                    updateNotification("[$stepLabel] Testing stream via $displayLoc...")
+
+                    val check = streamTester.testM3uAndStream(
+                        m3uUrl = config.m3uUrl,
+                        userAgent = config.userAgent,
+                        channelFilter = config.channelFilter,
+                        maxSampleChannels = config.maxSampleChannels,
+                        targetReadBytes = config.streamReadTargetBytes,
+                        reuseCachedChannels = hasCachedChannels
+                    )
+                    if (check.playlistOk && check.channelsFound > 0) {
+                        hasCachedChannels = true
+                    }
+                    check.diagnosticTrace?.lines()?.forEach { TestRunnerRepository.log("[$displayLoc] $it") }
+
+                    val finalStatus = when {
+                        check.overallPass -> TestStatus.PASS
+                        check.playlistOk -> TestStatus.PLAYLIST_ONLY_OK
+                        else -> TestStatus.FAIL
+                    }
+
+                    TestRunnerRepository.updateResult(
+                        LocationTestResult(
+                            location = displayLoc,
+                            server = server,
+                            status = finalStatus,
+                            exitIp = exitIp,
+                            check = check
+                        )
+                    )
+                    recordLastWorkedOutcome(server, finalStatus)
+
+                    if (check.overallPass) {
+                        if (firstWorking == null) firstWorking = displayLoc
+                        val okLine = "$displayLoc WORKS (${check.streamFormatDetected}, ${check.streamTtfbMs}ms, ${check.streamSpeedKbps} kbps)"
+                        TestRunnerRepository.log("[$stepLabel] PASS: $okLine")
+                        if (config.stopOnFirstWorking) {
+                            postResultAlert("Working VPN Server Found!", okLine)
+                            TestRunnerRepository.markFinished(
+                                message = "Working location found: $displayLoc (VPN kept connected!)",
+                                workingLocation = displayLoc
+                            )
+                            return@launch
+                        }
+                    } else {
+                        val reason = check.streamError ?: check.playlistError ?: "Unknown error"
+                        TestRunnerRepository.log("[$stepLabel] FAIL: $displayLoc — $reason")
+                    }
+
+                    if (index < targetServers.lastIndex && config.cooldownBetweenLocationsSec > 0) {
+                        delay(config.cooldownBetweenLocationsSec * 1000L)
+                    }
+                }
+
+                WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+
+                val passCount = TestRunnerRepository.snapshot.value.results.count { it.status == TestStatus.PASS }
+                val summary = if (firstWorking != null) {
+                    "Finished (${vendor.displayName}): $passCount working out of ${targetServers.size} locations"
+                } else {
+                    "Finished (${vendor.displayName}): 0 working out of ${targetServers.size} locations. Tap HTTP Trace or View Full Logs."
+                }
+                postResultAlert("VPN Stream Check Complete", summary)
+                TestRunnerRepository.markFinished(summary, firstWorking)
+            } catch (_: CancellationException) {
+                WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                TestRunnerRepository.markFinished("Test stopped")
+            } catch (e: Exception) {
+                WireGuardVpnManager.disconnect(this@TestRunnerForegroundService)
+                TestRunnerRepository.markFinished("Runner error: ${e.message}")
+            } finally {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+            }
+        }
+    }
+
+    private suspend fun waitForTunnelExitIp(previousIp: String?, timeoutMs: Long): ExitIpInfo? {
+        delay(800L)
+        val deadline = System.currentTimeMillis() + timeoutMs
+        var lastIp: ExitIpInfo? = null
+        while (System.currentTimeMillis() < deadline) {
+            ipChecker.evictConnections()
+            val info = ipChecker.fetchExitIp()
+            if (info != null) {
+                lastIp = info
+                if (previousIp == null || info.ip != previousIp) return info
+            }
+            delay(900L)
+        }
+        return lastIp
+    }
+
+    private fun ensureNotificationChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "VPN Stream Checker Runner",
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+            nm.createNotificationChannel(
+                NotificationChannel(
+                    ALERT_CHANNEL_ID,
+                    "Stream Test Results",
+                    NotificationManager.IMPORTANCE_HIGH
+                )
+            )
+        }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            0,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stopPending = PendingIntent.getService(
+            this,
+            1,
+            stopIntent(this),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("VPN Stream Checker")
+            .setContentText(text)
+            .setOngoing(true)
+            .setContentIntent(openIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopPending)
+            .build()
+    }
+
+    private fun updateNotification(text: String) {
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification(text))
+    }
+
+    private fun postResultAlert(title: String, text: String) {
+        val openIntent = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_SINGLE_TOP },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val notif = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(ALERT_NOTIFICATION_ID, notif)
+    }
+}

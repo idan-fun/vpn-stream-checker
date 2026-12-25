@@ -1,0 +1,129 @@
+package com.streamchecker.vpn.ui
+
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.streamchecker.vpn.R
+import com.streamchecker.vpn.databinding.ItemLocationResultBinding
+import com.streamchecker.vpn.model.LocationTestResult
+import com.streamchecker.vpn.model.TestStatus
+import com.streamchecker.vpn.model.VpnServer
+
+class ResultsAdapter(
+    private val onReconnectClick: (VpnServer) -> Unit,
+    private val onTraceClick: (LocationTestResult) -> Unit
+) : ListAdapter<LocationTestResult, ResultsAdapter.Holder>(Diff) {
+
+    object Diff : DiffUtil.ItemCallback<LocationTestResult>() {
+        override fun areItemsTheSame(oldItem: LocationTestResult, newItem: LocationTestResult): Boolean =
+            oldItem.location.equals(newItem.location, ignoreCase = true)
+
+        override fun areContentsTheSame(oldItem: LocationTestResult, newItem: LocationTestResult): Boolean =
+            oldItem == newItem
+    }
+
+    inner class Holder(private val binding: ItemLocationResultBinding) :
+        RecyclerView.ViewHolder(binding.root) {
+
+        fun bind(item: LocationTestResult) {
+            val ctx = binding.root.context
+            binding.tvLocationName.text = item.server?.displayName() ?: item.location
+
+            val (badgeText, badgeColorRes) = when (item.status) {
+                TestStatus.PASS -> "WORKING" to R.color.status_pass
+                TestStatus.PLAYLIST_ONLY_OK -> "STREAM ERR" to R.color.status_warn
+                TestStatus.FAIL -> "BLOCKED / FAIL" to R.color.status_fail
+                TestStatus.VPN_ERROR -> "VPN ERROR" to R.color.status_fail
+                TestStatus.CONNECTING_VPN -> "CONNECTING" to R.color.surfshark_teal_dark
+                TestStatus.TESTING_STREAM -> "TESTING" to R.color.surfshark_teal
+                TestStatus.PENDING -> "QUEUED" to R.color.status_idle
+                TestStatus.SKIPPED -> "SKIPPED" to R.color.status_idle
+            }
+
+            binding.tvStatusBadge.text = badgeText
+            binding.tvStatusBadge.background = GradientDrawable().apply {
+                cornerRadius = 18f
+                setColor(ContextCompat.getColor(ctx, badgeColorRes))
+            }
+
+            if (item.exitIp != null) {
+                binding.tvExitIp.visibility = View.VISIBLE
+                binding.tvExitIp.text = "Exit IP: ${item.exitIp.shortLabel()}"
+            } else {
+                binding.tvExitIp.visibility = View.GONE
+            }
+
+            binding.tvDetails.text = formatDetails(item)
+
+            val server = item.server
+            val canReconnect = item.status == TestStatus.PASS && server != null
+            binding.btnReconnect.visibility = if (canReconnect) View.VISIBLE else View.GONE
+            binding.btnReconnect.setOnClickListener {
+                if (server != null) onReconnectClick(server)
+            }
+
+            val hasTrace = !item.check?.diagnosticTrace.isNullOrBlank()
+            binding.btnDetailsTrace.visibility = if (hasTrace) View.VISIBLE else View.GONE
+            binding.btnDetailsTrace.setOnClickListener { onTraceClick(item) }
+        }
+
+        private fun formatDetails(item: LocationTestResult): String {
+            val check = item.check
+            if (check == null) {
+                return item.note ?: when (item.status) {
+                    TestStatus.PENDING -> "Waiting in queue"
+                    TestStatus.CONNECTING_VPN -> "Connecting WireGuard tunnel..."
+                    TestStatus.TESTING_STREAM -> "Testing playlist & probing live video stream..."
+                    else -> "No details"
+                }
+            }
+
+            val lines = mutableListOf<String>()
+            check.xtreamInfo?.let { x ->
+                if (x.activeCons != null && x.maxConnections != null) {
+                    lines.add("Account: ${x.status ?: "Active"} • Connections: ${x.activeCons}/${x.maxConnections}")
+                }
+            }
+
+            if (check.playlistOk) {
+                lines.add("Playlist: OK (${check.channelsFound} ch sampled, ${check.playlistLatencyMs}ms)")
+            } else {
+                lines.add("Playlist: FAIL — ${check.playlistError ?: "Unknown error"}")
+            }
+
+            if (check.streamOk) {
+                val kbRead = check.streamBytesRead / 1024
+                val chName = check.testedChannelName?.take(40) ?: "Sample channel"
+                val uaShort = check.usedUserAgent?.substringBefore(' ')?.take(20) ?: ""
+                lines.add(
+                    "Stream: OK [$chName] — ${check.streamFormatDetected}, ${kbRead}KB, " +
+                        "${check.streamTtfbMs}ms TTFB, ${check.streamSpeedKbps} kbps" +
+                        if (uaShort.isNotBlank()) " ($uaShort)" else ""
+                )
+            } else if (check.playlistOk) {
+                val chName = check.testedChannelName?.take(40) ?: "Sample channel"
+                lines.add("Stream: FAIL [$chName] — ${check.streamError ?: "Unknown error"}")
+            }
+
+            return lines.joinToString("\n")
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
+        val binding = ItemLocationResultBinding.inflate(
+            LayoutInflater.from(parent.context),
+            parent,
+            false
+        )
+        return Holder(binding)
+    }
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        holder.bind(getItem(position))
+    }
+}

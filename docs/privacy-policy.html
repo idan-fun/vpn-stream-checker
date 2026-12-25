@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Privacy Policy — VPN Stream Checker</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      max-width: 780px;
+      margin: 40px auto;
+      padding: 0 20px 60px;
+      line-height: 1.65;
+      color: #1f2328;
+      background: #ffffff;
+    }
+    h1 { font-size: 1.9rem; margin-bottom: 0.25rem; }
+    h2 { font-size: 1.2rem; margin-top: 2rem; color: #0b6b6b; }
+    .meta { color: #57606a; font-size: 0.9rem; margin-bottom: 2rem; }
+    .box {
+      background: #f6f8fa;
+      border-left: 4px solid #1ec6c6;
+      padding: 14px 16px;
+      border-radius: 6px;
+      margin: 1.2rem 0;
+    }
+    a { color: #0b6b6b; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — VPN Stream Checker</h1>
+  <div class="meta">Effective Date: December 25, 2026 &bull; Package: <code>com.streamchecker.vpn</code></div>
+
+  <div class="box">
+    <strong>Summary:</strong> VPN Stream Checker does not collect, sell, transmit, or store your personal data, VPN keys, stream URLs, or browsing history on any developer-owned servers. Everything you enter stays strictly on your device.
+  </div>
+
+  <h2>1. Information Stored Locally on Your Device</h2>
+  <p>
+    To let you run connectivity checks conveniently, VPN Stream Checker stores the following settings locally on your Android device using private Android <code>SharedPreferences</code>:
+  </p>
+  <ul>
+    <li>The stream / playlist URL you provide for connectivity testing</li>
+    <li>Optional WireGuard private key and interface settings that you import or enter</li>
+    <li>Your selected VPN server locations, last-worked server IDs, and player User-Agent / sample size preferences</li>
+    <li>A local cache of the public server directory</li>
+  </ul>
+  <p>
+    This data is never transmitted to the developer, never backed up to cloud backups (<code>android:allowBackup="false"</code>), and can be erased at any time by clearing the app's storage or uninstalling the app.
+  </p>
+
+  <h2>2. Use of Android VpnService</h2>
+  <p>
+    VPN Stream Checker uses Android's <code>VpnService</code> API via the open-source WireGuard protocol strictly when you initiate a VPN location connectivity test or manually connect to a verified server.
+  </p>
+  <ul>
+    <li>The VPN tunnel encrypts traffic between your device and the WireGuard server endpoint you choose to test.</li>
+    <li>The app does not inspect, log, manipulate, monetize, or redirect user traffic for advertising or analytics purposes.</li>
+    <li>You may disconnect the VPN tunnel at any time from the app or the Android system notification.</li>
+  </ul>
+
+  <h2>3. Third-Party &amp; Local Network Requests</h2>
+  <p>When you run a test or use Sync, the app communicates directly from your device with:</p>
+  <ul>
+    <li>The public VPN server directory endpoint (to refresh server hostnames and WireGuard public keys)</li>
+    <li>Public IP lookup services (<code>ipinfo.io</code>, <code>api.ipify.org</code>, <code>ifconfig.co</code>) solely to verify that the VPN tunnel exit IP changed</li>
+    <li>The specific stream or playlist URL that you manually entered to check HTTP reachability and media byte delivery</li>
+    <li>Optional <strong>Local Wi-Fi Sync</strong> between your own Phone and Google TV: when you explicitly open Sync, configuration data is encrypted with AES-256-GCM using a one-time 4-digit PIN and transferred directly over your local Wi-Fi/LAN without ever passing through external servers</li>
+  </ul>
+
+  <h2>4. Optional In-App Tips (Google Play Billing)</h2>
+  <p>
+    VPN Stream Checker offers completely optional one-time "Buy Me a Coffee" tips processed exclusively through Google Play Billing. All app features are free and identical whether or not you send a tip. Payment methods, billing addresses, and receipts are handled directly by Google Play under Google's Privacy Policy; the developer never receives or stores your payment card details, and only a local counter of coffees sent may be saved on your device.
+  </p>
+
+  <h2>5. No Analytics, Ads, or Tracking SDKs</h2>
+  <p>
+    VPN Stream Checker contains no advertising SDKs, no third-party analytics trackers, and no user account registration.
+  </p>
+
+  <h2>6. Independent Utility Notice</h2>
+  <p>
+    VPN Stream Checker is an independent network diagnostic tool and is not affiliated with, sponsored by, or endorsed by any VPN provider (including Surfshark, NordVPN, Mullvad, IVPN, Proton VPN, Windscribe, or AirVPN) or any media provider. The app does not provide, host, or include any video streams, channels, or playlists.
+  </p>
+
+  <h2>7. Contact</h2>
+  <p>
+    If you have questions about this Privacy Policy, please open an issue on the project's GitHub repository:
+    <a href="https://github.com/idan-fun/vpn-stream-checker/issues">github.com/idan-fun/vpn-stream-checker/issues</a>.
+  </p>
+</body>
+</html>
