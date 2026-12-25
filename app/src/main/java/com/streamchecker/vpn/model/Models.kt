@@ -190,10 +190,10 @@ data class TestConfig(
     val userAgent: String = AUTO_USER_AGENT,
     val channelFilter: String = "",
     val stopOnFirstWorking: Boolean = false,
-    val postConnectDelaySec: Int = 2,
+    val postConnectDelaySec: Int = 0,
     val maxSampleChannels: Int = 3,
     val streamReadTargetBytes: Int = DEFAULT_STREAM_SAMPLE_BYTES,
-    val cooldownBetweenLocationsSec: Int = 1
+    val cooldownBetweenLocationsSec: Int = 0
 ) {
     companion object {
         const val AUTO_USER_AGENT = "AUTO"

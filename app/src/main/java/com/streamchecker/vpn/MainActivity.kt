@@ -1574,7 +1574,7 @@ class MainActivity : AppCompatActivity() {
             }
         }.trimEnd()
 
-        val builder = themedDialog(flagAndCity, R.drawable.ic_sync)
+        val builder = themedDialog(flagAndCity, null)
             .setMessage(details)
             .setNegativeButton("Close", null)
 

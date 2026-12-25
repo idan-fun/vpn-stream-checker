@@ -69,6 +69,18 @@ object WireGuardVpnManager {
         }
     }
 
+    private val dnsCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun clearDnsCache() {
+        dnsCache.clear()
+    }
+
+    fun prefetchHostDns(hostname: String) {
+        val clean = hostname.trim()
+        if (clean.isEmpty() || dnsCache.containsKey(clean)) return
+        resolveIpv4OrHostname(clean)
+    }
+
     suspend fun connect(
         context: Context,
         fallbackPrivateKey: String,
@@ -94,16 +106,17 @@ object WireGuardVpnManager {
             )
         }
 
+        val resolvedHost = resolveIpv4OrHostname(server.endpointHost)
+
         try {
             if (wgBackend.getState(tunnel) == Tunnel.State.UP) {
                 wgBackend.setState(tunnel, Tunnel.State.DOWN, null)
                 activeServer = null
-                delay(400)
+                delay(120)
             }
         } catch (_: Exception) {
         }
 
-        val resolvedHost = resolveIpv4OrHostname(server.endpointHost)
         var lastError: Throwable? = null
         val maxAttempts = 2
 
@@ -120,7 +133,7 @@ object WireGuardVpnManager {
                 wgBackend.setState(tunnel, Tunnel.State.UP, parsedConfig)
                 activeServer = server
 
-                val handshakeTimeoutMs = if (isFirstInRun && attempt == 1) 7_500L else 6_000L
+                val handshakeTimeoutMs = if (isFirstInRun && attempt == 1) 4_800L else 3_200L
                 if (waitForHandshake(context, handshakeTimeoutMs)) {
                     return@withContext Result.success(Unit)
                 }
@@ -138,7 +151,7 @@ object WireGuardVpnManager {
                     } catch (_: Exception) {
                     }
                     activeServer = null
-                    delay(900)
+                    delay(300)
                 } else {
                     return@withContext Result.success(Unit)
                 }
@@ -153,7 +166,7 @@ object WireGuardVpnManager {
                 } catch (_: Exception) {
                 }
                 if (attempt < maxAttempts) {
-                    delay(1_200)
+                    delay(450)
                 }
             }
         }
@@ -163,10 +176,10 @@ object WireGuardVpnManager {
 
     private suspend fun waitForHandshake(context: Context, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
-        delay(600)
+        delay(120)
         while (System.currentTimeMillis() < deadline) {
             if (getRxBytes(context) > 0L) return true
-            delay(350)
+            delay(120)
         }
         return getRxBytes(context) > 0L
     }
@@ -175,9 +188,14 @@ object WireGuardVpnManager {
         val clean = hostname.trim()
         // Skip DNS lookup if already an IPv4 literal
         if (Regex("""^\d{1,3}(\.\d{1,3}){3}$""").matches(clean)) return clean
+        dnsCache[clean]?.let { return it }
         return try {
             val all = InetAddress.getAllByName(clean)
-            all.firstOrNull { it is Inet4Address }?.hostAddress ?: clean
+            val resolved = all.firstOrNull { it is Inet4Address }?.hostAddress ?: clean
+            if (resolved != clean) {
+                dnsCache[clean] = resolved
+            }
+            resolved
         } catch (_: Exception) {
             clean
         }

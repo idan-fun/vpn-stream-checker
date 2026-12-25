@@ -14,9 +14,9 @@ import java.util.concurrent.TimeUnit
 
 class ExitIpChecker(
     private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(4, TimeUnit.SECONDS)
-        .callTimeout(5, TimeUnit.SECONDS)
+        .connectTimeout(2500, TimeUnit.MILLISECONDS)
+        .readTimeout(2500, TimeUnit.MILLISECONDS)
+        .callTimeout(3200, TimeUnit.MILLISECONDS)
         .connectionPool(ConnectionPool(0, 1, TimeUnit.MILLISECONDS))
         .retryOnConnectionFailure(false)
         .build()

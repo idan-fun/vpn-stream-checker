@@ -40,9 +40,17 @@ class StreamTester {
     @Volatile
     private var cachedChannels: List<PlaylistEntry> = emptyList()
 
+    @Volatile
+    private var cachedXtreamInfo: XtreamAccountInfo? = null
+
+    @Volatile
+    private var cachedWorkingChannelUrl: String? = null
+
     fun clearSessionCache() {
         cachedPlaylistUrl = null
         cachedChannels = emptyList()
+        cachedXtreamInfo = null
+        cachedWorkingChannelUrl = null
         cookieManager.cookieStore.removeAll()
     }
 
@@ -86,15 +94,21 @@ class StreamTester {
             )
         }
 
+        val canReuseCached = reuseCachedChannels &&
+            cachedPlaylistUrl == trimmedUrl &&
+            cachedChannels.isNotEmpty()
+
         val xtream = parseXtreamCredentials(trimmedUrl)
-        var xtreamInfo: XtreamAccountInfo? = null
+        var xtreamInfo: XtreamAccountInfo? = if (canReuseCached) cachedXtreamInfo else null
         var resolvedStreamBaseUrl: String? = null
         var activeUa = uaCandidates.first()
 
-        if (xtream != null) {
+        // Skip redundant player_api.php calls when reusing cached channels across a multi-location sweep
+        if (xtream != null && !canReuseCached) {
             val apiProbe = fetchXtreamAccountInfo(xtream, uaCandidates, trace)
             if (apiProbe != null) {
                 xtreamInfo = apiProbe.info
+                cachedXtreamInfo = apiProbe.info
                 resolvedStreamBaseUrl = apiProbe.streamBaseUrl
                 activeUa = apiProbe.usedUa
                 lastWorkingUserAgent = activeUa
@@ -109,9 +123,9 @@ class StreamTester {
         var playlistHttpCode: Int? = 200
         val entries: List<PlaylistEntry>
 
-        if (reuseCachedChannels && cachedPlaylistUrl == trimmedUrl && cachedChannels.isNotEmpty()) {
+        if (canReuseCached) {
             entries = cachedChannels
-            trace.add("Reusing ${entries.size} cached channel(s) to avoid playlist rate limits")
+            trace.add("Reusing ${entries.size} cached channel(s) for fast probing")
         } else {
             val playlistResult = fetchPlaylistWithFallback(
                 m3uUrl = trimmedUrl,
@@ -154,11 +168,23 @@ class StreamTester {
         }
 
         val playlistLatency = System.currentTimeMillis() - playlistStart
-        val candidates = selectSampleChannels(
+        val baseCandidates = selectSampleChannels(
             entries = entries,
             channelFilter = channelFilter,
             limit = maxSampleChannels.coerceIn(1, 5)
         )
+        // Put the previously proven working channel first so working locations pass on the very first probe
+        val provenUrl = cachedWorkingChannelUrl
+        val candidates = if (provenUrl != null) {
+            val proven = entries.firstOrNull { it.url == provenUrl }
+            if (proven != null) {
+                (listOf(proven) + baseCandidates.filterNot { it.url == provenUrl }).take(maxSampleChannels.coerceIn(1, 5))
+            } else {
+                baseCandidates
+            }
+        } else {
+            baseCandidates
+        }
 
         if (candidates.isEmpty()) {
             return@withContext StreamCheckResult(
@@ -182,13 +208,28 @@ class StreamTester {
             )
         }
 
-        delay(350)
+        if (!canReuseCached) {
+            delay(100)
+        }
 
         var lastProbe: MediaProbeResult? = null
         var lastChannel: PlaylistEntry? = null
-        val orderedUas = prioritizeUa(activeUa, uaCandidates)
+        val fullOrderedUas = prioritizeUa(activeUa, uaCandidates)
+        // During multi-location batch sweeps with a proven working UA, test at most 2 UAs to avoid hammering IP-blocked nodes
+        val orderedUas = if (canReuseCached && lastWorkingUserAgent != null && fullOrderedUas.size > 2) {
+            fullOrderedUas.take(2)
+        } else {
+            fullOrderedUas
+        }
 
-        for ((idx, channel) in candidates.withIndex()) {
+        val maxChannelsToTry = if (canReuseCached && provenUrl != null) {
+            min(candidates.size, 2)
+        } else {
+            candidates.size
+        }
+
+        for (idx in 0 until maxChannelsToTry) {
+            val channel = candidates[idx]
             lastChannel = channel
             val probe = probeWithUaFallback(
                 streamUrl = channel.url,
@@ -200,6 +241,7 @@ class StreamTester {
 
             if (probe.ok) {
                 probe.usedUserAgent?.let { lastWorkingUserAgent = it }
+                cachedWorkingChannelUrl = channel.url
                 return@withContext StreamCheckResult(
                     playlistOk = true,
                     playlistHttpCode = playlistHttpCode,
@@ -225,7 +267,7 @@ class StreamTester {
             if (probe.httpCode == 403 || probe.httpCode == 884) {
                 val hlsAlt = deriveHlsAlternative(channel.url)
                 if (hlsAlt != null) {
-                    delay(400)
+                    delay(140)
                     trace.add("Trying HLS fallback for '${channel.title}'")
                     val hlsProbe = probeMediaStreamHttp1(
                         streamUrl = hlsAlt,
@@ -235,6 +277,7 @@ class StreamTester {
                     )
                     if (hlsProbe.ok) {
                         hlsProbe.usedUserAgent?.let { lastWorkingUserAgent = it }
+                        cachedWorkingChannelUrl = hlsAlt
                         return@withContext StreamCheckResult(
                             playlistOk = true,
                             playlistHttpCode = playlistHttpCode,
@@ -263,8 +306,8 @@ class StreamTester {
                 break
             }
 
-            if (idx < candidates.lastIndex) {
-                delay(650)
+            if (idx < maxChannelsToTry - 1) {
+                delay(180)
             }
         }
 
@@ -338,7 +381,7 @@ class StreamTester {
     ): XtreamApiProbe? {
         val apiUrl = "${creds.baseUrl}/player_api.php?username=${creds.username}&password=${creds.password}"
         for ((idx, ua) in uaCandidates.take(4).withIndex()) {
-            val resp = openHttp1FollowingRedirects(apiUrl, ua, connectTimeoutMs = 8_000, readTimeoutMs = 8_000)
+            val resp = openHttp1FollowingRedirects(apiUrl, ua, connectTimeoutMs = 5_000, readTimeoutMs = 5_000)
             try {
                 if (resp.code in 200..299 && resp.connection != null) {
                     val body = resp.connection.inputStream.bufferedReader().use { it.readText() }
@@ -364,7 +407,7 @@ class StreamTester {
             } finally {
                 resp.connection?.disconnect()
             }
-            if (idx < 3) delay(450)
+            if (idx < 3) delay(160)
         }
         return null
     }
@@ -699,7 +742,7 @@ class StreamTester {
             if (res.ok) return res
             // Probe alternate User-Agents on HTTP 403 and 884 (WAF User-Agent block codes)
             if (res.httpCode != 403 && res.httpCode != 884) break
-            if (idx < uaCandidates.lastIndex) delay(450)
+            if (idx < uaCandidates.lastIndex) delay(150)
         }
         return last ?: MediaProbeResult(false, null, null, 0, 0, 0, null, "Stream probe failed", uaCandidates.first())
     }
@@ -715,8 +758,8 @@ class StreamTester {
         val resp = openHttp1FollowingRedirects(
             initialUrl = streamUrl,
             userAgent = userAgent,
-            connectTimeoutMs = 12_000,
-            readTimeoutMs = 12_000
+            connectTimeoutMs = 6_500,
+            readTimeoutMs = 7_500
         )
 
         try {

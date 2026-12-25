@@ -27,10 +27,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground Service orchestrating multi-vendor WireGuard location switching and stream testing.
@@ -359,7 +361,14 @@ class TestRunnerForegroundService : Service() {
                 "${vendor.displayName} catalog ready: ${allServers.size} total; testing ${targetServers.size} location(s)"
             )
 
-            var previousIp: String? = ipChecker.fetchExitIp()?.ip
+            var previousIp: String? = null
+            val initialIpJob = async(Dispatchers.IO) { ipChecker.fetchExitIp()?.ip }
+            // Pre-resolve the first server hostname while fetching initial IP
+            val initialDnsJob = async(Dispatchers.IO) {
+                targetServers.firstOrNull()?.let { WireGuardVpnManager.prefetchHostDns(it.endpointHost) }
+            }
+            previousIp = withTimeoutOrNull(2_000L) { initialIpJob.await() }
+            initialDnsJob.join()
             ipChecker.evictConnections()
 
             var firstWorking: String? = null
@@ -411,28 +420,48 @@ class TestRunnerForegroundService : Service() {
                     TestRunnerRepository.setConnectedWireGuardServer("${vendor.displayName}: $displayLoc")
                     ipChecker.evictConnections()
 
-                    val exitIpTimeout = if (index == 0) 14_000L else 9_000L
-                    val exitIp = waitForTunnelExitIp(previousIp = previousIp, timeoutMs = exitIpTimeout)
-                    val handshakeActive = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService) > 0L
-
-                    if (exitIp == null && !handshakeActive) {
-                        val tx = WireGuardVpnManager.getTxBytes(this@TestRunnerForegroundService)
-                        val rx = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService)
-                        TestRunnerRepository.updateResult(
-                            LocationTestResult(
-                                location = displayLoc,
-                                server = server,
-                                status = TestStatus.VPN_ERROR,
-                                note = "WireGuard handshake failed (tx=${tx}B, rx=${rx}B) — verify your ${vendor.displayName} key & address"
-                            )
-                        )
-                        recordLastWorkedOutcome(server, TestStatus.VPN_ERROR)
-                        TestRunnerRepository.log("[$stepLabel] $displayLoc handshake failed (tx=${tx}B, rx=${rx}B)")
-                        continue
+                    // Pre-resolve the NEXT server hostname in background while testing this location
+                    val nextServer = targetServers.getOrNull(index + 1)
+                    val nextDnsJob = if (nextServer != null) {
+                        async(Dispatchers.IO) { WireGuardVpnManager.prefetchHostDns(nextServer.endpointHost) }
+                    } else {
+                        null
                     }
 
-                    if (exitIp != null) previousIp = exitIp.ip
-                    if (config.postConnectDelaySec > 0) delay(config.postConnectDelaySec * 1000L)
+                    val handshakeActive = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService) > 0L
+                    var exitIp: ExitIpInfo? = null
+                    var exitIpDeferred: kotlinx.coroutines.Deferred<ExitIpInfo?>? = null
+
+                    if (handshakeActive) {
+                        // Handshake is already verified! Brief route settle, then fetch Exit IP in parallel with stream test
+                        delay(if (index == 0) 280L else 120L)
+                        if (config.postConnectDelaySec > 0) delay(config.postConnectDelaySec * 1000L)
+                        exitIpDeferred = async(Dispatchers.IO) {
+                            fetchTunnelExitIpFast(previousIp = previousIp, maxWaitMs = 3_200L)
+                        }
+                    } else {
+                        // Handshake wasn't observed yet — verify tunnel connectivity quickly before declaring VPN_ERROR
+                        val exitIpTimeout = if (index == 0) 7_000L else 4_500L
+                        exitIp = waitForTunnelExitIp(previousIp = previousIp, timeoutMs = exitIpTimeout)
+                        val rxAfterWait = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService) > 0L
+                        if (exitIp == null && !rxAfterWait) {
+                            nextDnsJob?.cancel()
+                            val tx = WireGuardVpnManager.getTxBytes(this@TestRunnerForegroundService)
+                            val rx = WireGuardVpnManager.getRxBytes(this@TestRunnerForegroundService)
+                            TestRunnerRepository.updateResult(
+                                LocationTestResult(
+                                    location = displayLoc,
+                                    server = server,
+                                    status = TestStatus.VPN_ERROR,
+                                    note = "WireGuard handshake failed (tx=${tx}B, rx=${rx}B) — verify your ${vendor.displayName} key & address"
+                                )
+                            )
+                            recordLastWorkedOutcome(server, TestStatus.VPN_ERROR)
+                            TestRunnerRepository.log("[$stepLabel] $displayLoc handshake failed (tx=${tx}B, rx=${rx}B)")
+                            continue
+                        }
+                        if (config.postConnectDelaySec > 0) delay(config.postConnectDelaySec * 1000L)
+                    }
 
                     TestRunnerRepository.updateStatus(
                         message = "[$stepLabel] Testing stream via $displayLoc" +
@@ -458,6 +487,13 @@ class TestRunnerForegroundService : Service() {
                         targetReadBytes = config.streamReadTargetBytes,
                         reuseCachedChannels = hasCachedChannels
                     )
+                    if (exitIpDeferred != null) {
+                        exitIp = withTimeoutOrNull(1_100L) { exitIpDeferred.await() }
+                        exitIpDeferred.cancel()
+                    }
+                    nextDnsJob?.cancel()
+
+                    if (exitIp != null) previousIp = exitIp.ip
                     if (check.playlistOk && check.channelsFound > 0) {
                         hasCachedChannels = true
                     }
@@ -497,8 +533,13 @@ class TestRunnerForegroundService : Service() {
                         TestRunnerRepository.log("[$stepLabel] FAIL: $displayLoc — $reason")
                     }
 
-                    if (index < targetServers.lastIndex && config.cooldownBetweenLocationsSec > 0) {
-                        delay(config.cooldownBetweenLocationsSec * 1000L)
+                    if (index < targetServers.lastIndex) {
+                        val settleMs = if (config.cooldownBetweenLocationsSec > 0) {
+                            config.cooldownBetweenLocationsSec * 1000L
+                        } else {
+                            120L
+                        }
+                        delay(settleMs)
                     }
                 }
 
@@ -525,8 +566,23 @@ class TestRunnerForegroundService : Service() {
         }
     }
 
+    private suspend fun fetchTunnelExitIpFast(previousIp: String?, maxWaitMs: Long): ExitIpInfo? {
+        val deadline = System.currentTimeMillis() + maxWaitMs
+        var lastIp: ExitIpInfo? = null
+        while (System.currentTimeMillis() < deadline) {
+            ipChecker.evictConnections()
+            val info = ipChecker.fetchExitIp()
+            if (info != null) {
+                lastIp = info
+                if (previousIp == null || info.ip != previousIp) return info
+            }
+            delay(250L)
+        }
+        return lastIp
+    }
+
     private suspend fun waitForTunnelExitIp(previousIp: String?, timeoutMs: Long): ExitIpInfo? {
-        delay(800L)
+        delay(220L)
         val deadline = System.currentTimeMillis() + timeoutMs
         var lastIp: ExitIpInfo? = null
         while (System.currentTimeMillis() < deadline) {
@@ -536,7 +592,7 @@ class TestRunnerForegroundService : Service() {
                 lastIp = info
                 if (previousIp == null || info.ip != previousIp) return info
             }
-            delay(900L)
+            delay(400L)
         }
         return lastIp
     }
