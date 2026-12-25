@@ -90,7 +90,9 @@ data class VpnServer(
     val addressOverride: String? = null,
     val dnsOverride: String? = null,
     val presharedKey: String? = null,
-    val mtu: Int = 1280
+    val mtu: Int = 1280,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 ) {
     fun displayName(): String = when {
         city.isNotBlank() && !city.equals(country, ignoreCase = true) -> "$country — $city"

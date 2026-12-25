@@ -118,6 +118,9 @@ class VpnServerCatalog(
             val city = obj.optString("location", "").trim()
             val region = obj.optString("region", "").trim()
             val load = obj.optInt("load", 50)
+            val coords = obj.optJSONObject("coordinates")
+            val lat = coords?.optDouble("latitude", Double.NaN)?.takeIf { !it.isNaN() }
+            val lon = coords?.optDouble("longitude", Double.NaN)?.takeIf { !it.isNaN() }
             if (pubKey.isNotEmpty() && connName.isNotEmpty() && country.isNotEmpty()) {
                 val server = VpnServer(
                     vendor = VpnVendor.SURFSHARK,
@@ -129,7 +132,9 @@ class VpnServerCatalog(
                     endpointHost = connName,
                     endpointPort = VpnVendor.SURFSHARK.defaultPort,
                     pubKey = pubKey,
-                    load = load
+                    load = load,
+                    latitude = lat,
+                    longitude = lon
                 )
                 val existing = byHost[connName.lowercase()]
                 if (existing == null || server.load < existing.load) {
@@ -158,6 +163,8 @@ class VpnServerCatalog(
 
             val locations = obj.optJSONArray("locations") ?: continue
             val loc0 = locations.optJSONObject(0) ?: continue
+            val lat = loc0.optDouble("latitude", Double.NaN).takeIf { !it.isNaN() }
+            val lon = loc0.optDouble("longitude", Double.NaN).takeIf { !it.isNaN() }
             val countryObj = loc0.optJSONObject("country") ?: continue
             val country = countryObj.optString("name", "").trim()
             val countryCode = countryObj.optString("code", "").trim()
@@ -197,7 +204,9 @@ class VpnServerCatalog(
                 endpointHost = endpoint,
                 endpointPort = VpnVendor.NORDVPN.defaultPort,
                 pubKey = pubKey,
-                load = load
+                load = load,
+                latitude = lat,
+                longitude = lon
             )
             val existing = bestByCity[cityKey]
             if (existing == null || server.load < existing.load) {
@@ -225,6 +234,8 @@ class VpnServerCatalog(
             val countryCode = obj.optString("country_code", "").trim().uppercase()
             val city = obj.optString("city_name", "").trim()
             val owned = obj.optBoolean("owned", false)
+            val lat = obj.optDouble("latitude", Double.NaN).takeIf { !it.isNaN() }
+            val lon = obj.optDouble("longitude", Double.NaN).takeIf { !it.isNaN() }
             if (pubKey.isEmpty() || country.isEmpty()) continue
 
             val endpoint = ipv4.ifEmpty { fqdn }
@@ -242,7 +253,9 @@ class VpnServerCatalog(
                 endpointHost = endpoint,
                 endpointPort = VpnVendor.MULLVAD.defaultPort,
                 pubKey = pubKey,
-                load = pseudoLoad
+                load = pseudoLoad,
+                latitude = lat,
+                longitude = lon
             )
             val existing = bestByCity[cityKey]
             if (existing == null || server.load < existing.load) {
@@ -264,6 +277,8 @@ class VpnServerCatalog(
             val country = group.optString("country", "").trim()
             val countryCode = group.optString("country_code", "").trim().uppercase()
             val city = group.optString("city", "").trim()
+            val lat = group.optDouble("latitude", Double.NaN).takeIf { !it.isNaN() }
+            val lon = group.optDouble("longitude", Double.NaN).takeIf { !it.isNaN() }
             val hosts = group.optJSONArray("hosts") ?: continue
             if (country.isEmpty()) continue
 
@@ -288,7 +303,9 @@ class VpnServerCatalog(
                     endpointHost = endpoint,
                     endpointPort = VpnVendor.IVPN.defaultPort,
                     pubKey = pubKey,
-                    load = load
+                    load = load,
+                    latitude = lat,
+                    longitude = lon
                 )
                 val existing = bestByCity[cityKey]
                 if (existing == null || server.load < existing.load) {
@@ -352,6 +369,8 @@ class VpnServerCatalog(
                     s.dnsOverride?.let { put("dns", it) }
                     s.presharedKey?.let { put("psk", it) }
                     put("mtu", s.mtu)
+                    s.latitude?.let { put("lat", it) }
+                    s.longitude?.let { put("lon", it) }
                 }
             )
         }
@@ -366,6 +385,8 @@ class VpnServerCatalog(
             val host = o.optString("host", "").trim()
             val pub = o.optString("pub", "").trim()
             if (host.isEmpty() || pub.isEmpty()) continue
+            val lat = if (o.has("lat")) o.optDouble("lat", Double.NaN).takeIf { !it.isNaN() } else null
+            val lon = if (o.has("lon")) o.optDouble("lon", Double.NaN).takeIf { !it.isNaN() } else null
             out.add(
                 VpnServer(
                     vendor = vendor,
@@ -382,7 +403,9 @@ class VpnServerCatalog(
                     addressOverride = o.optString("addr", "").takeIf { it.isNotBlank() },
                     dnsOverride = o.optString("dns", "").takeIf { it.isNotBlank() },
                     presharedKey = o.optString("psk", "").takeIf { it.isNotBlank() },
-                    mtu = o.optInt("mtu", 1280)
+                    mtu = o.optInt("mtu", 1280),
+                    latitude = lat,
+                    longitude = lon
                 )
             )
         }

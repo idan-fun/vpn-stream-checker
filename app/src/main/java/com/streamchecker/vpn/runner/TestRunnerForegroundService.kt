@@ -351,8 +351,8 @@ class TestRunnerForegroundService : Service() {
                 return@launch
             }
 
-            TestRunnerRepository.resetForRun(
-                locations = targetServers.map { it.displayName() },
+            TestRunnerRepository.resetForServerRun(
+                servers = targetServers,
                 stopOnFirstWorking = config.stopOnFirstWorking
             )
             TestRunnerRepository.log(

@@ -3,7 +3,7 @@
 An open-source Android & Google TV network diagnostic app that automatically switches across WireGuard VPN server locations to test which routes can load and play your M3U/M3U+, HLS (`.m3u8`), or MPEG-TS (`.ts`) stream without HTTP `403` / `511` / `884` / geo-block errors — **with zero Accessibility permissions, zero root, and zero ads**.
 
 - **Download & Full Usage Guide (GitHub Pages):** https://idan-fun.github.io/vpn-stream-checker/
-- **Direct APK Download (v1.2.10):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
+- **Direct APK Download (v1.3.0):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
 - **Privacy Policy:** https://idan-fun.github.io/vpn-stream-checker/privacy-policy.html
 - **Buy Me a Tea (Optional Tip via PayPal.Me):** https://paypal.me/IdanDrinksTea
 
@@ -13,9 +13,9 @@ An open-source Android & Google TV network diagnostic app that automatically swi
 
 - **Multi-Vendor Embedded WireGuard:** Built-in live server catalogs for **Surfshark**, **NordVPN (NordLynx)**, **Mullvad**, and **IVPN**, plus universal `.conf` / `.zip` import for **Proton VPN, Windscribe, AirVPN**, or any custom WireGuard server (with automatic vendor detection and built-in setup guides).
 - **Real Media Byte Verification:** Uses HTTP/1.1 (`HttpURLConnection`) with explicit cross-scheme redirects, cookie persistence, `AUTO` media-player User-Agent probing (`TiviMate`, `IPTVSmartersPro`, `Lavf`, `VLC`, etc.), Xtream Codes `player_api.php` connection checks, dummy channel filtering, and `.ts` → `.m3u8` fallback.
-- **Latency & Speed Comparison:** When *Stop on first working* is off, displays a visual side-by-side comparison of startup latency (`ms`) and media download speed (`kbps` / `Mbps`) across all working locations, with configurable sample sizes (`96 KB`, `512 KB`, `1 MB`, `2 MB`).
+- **Latency & Speed Comparison Graph:** Visual dual-bar chart and side-by-side comparison of startup latency (`ms`) and media download speed (`kbps` / `Mbps`) across working locations, with configurable sample sizes (`96 KB`, `512 KB`, `1 MB`, `2 MB`), plus automatic collapse of VPN/stream fields on phones & tablets while tests run.
 - **Last Worked Category:** Automatically remembers which locations worked per vendor so you can re-test only your working locations with one tap.
-- **Google TV & Local Wi-Fi Phone ↔ TV Sync:** Runs natively on Android TV / Google TV (`LEANBACK_LAUNCHER` + TV banner) and includes an encrypted (PBKDF2 + AES-256-GCM) 4-digit PIN local Wi-Fi sync to push your keys, stream URL, custom configs, and *Last Worked* list from Phone to TV with zero typing on the TV remote.
+- **Dedicated Google TV Dashboard & Phone ↔ TV Sync:** Simplified 10-foot Google TV layout featuring one-click **Get Config from Phone** (PBKDF2 + AES-256-GCM 4-digit PIN Wi-Fi transfer), quick D-pad location filter buttons, a live **Global Earth Map** color-coding queued, currently tested, working, and failed locations, and a live **Latency & Speed Graph**.
 - **Privacy-First:** No ads, no analytics trackers, no cloud backend. All keys and URLs stay on your device.
 
 ---

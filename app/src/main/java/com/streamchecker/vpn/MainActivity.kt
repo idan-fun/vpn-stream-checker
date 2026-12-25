@@ -9,6 +9,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -18,6 +19,7 @@ import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -59,8 +61,12 @@ import com.streamchecker.vpn.sync.DiscoveredSyncPeer
 import com.streamchecker.vpn.sync.LanSyncManager
 import com.streamchecker.vpn.sync.LanSyncReceiverSession
 import com.streamchecker.vpn.ui.ComparisonSortMode
+import com.streamchecker.vpn.ui.GeoLocationLookup
 import com.streamchecker.vpn.ui.LocationPickerAdapter
+import com.streamchecker.vpn.ui.LocationPickerFilterState
 import com.streamchecker.vpn.ui.LocationRegionFilter
+import com.streamchecker.vpn.ui.MapPinStatus
+import com.streamchecker.vpn.ui.PhoneSetupCollapseController
 import com.streamchecker.vpn.ui.ResultsAdapter
 import com.streamchecker.vpn.ui.WorkingComparisonHelper
 import com.streamchecker.vpn.vpn.VendorSetupGuides
@@ -78,10 +84,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var prefs: PrefsStore
     private lateinit var adapter: ResultsAdapter
+    private lateinit var tvResultsAdapter: ResultsAdapter
     private val catalog = VpnServerCatalog()
+    private val phoneSetupCollapse = PhoneSetupCollapseController()
 
+    private var isTvMode: Boolean = false
     private var currentVendor: VpnVendor = VpnVendor.SURFSHARK
     private var availableServers: List<VpnServer> = emptyList()
+    private var tvActiveFilter: LocationRegionFilter? = LocationRegionFilter.ALL
     private var showWorkingOnly: Boolean = false
     private var comparisonSortMode: ComparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
     private var showAllComparisonRows: Boolean = false
@@ -264,6 +274,215 @@ class MainActivity : AppCompatActivity() {
                 this,
                 TestRunnerForegroundService.testCurrentOnlyIntent(this, config)
             )
+        }
+
+        binding.cardPhoneSetupCollapsed.setOnClickListener {
+            val running = TestRunnerRepository.snapshot.value.isRunning
+            applyPhoneSetupCollapse(isRunning = running, toggledByUser = true)
+        }
+
+        isTvMode = isTelevisionDevice()
+        if (isTvMode) {
+            setupTvDashboard()
+        } else {
+            binding.llPhoneBody.visibility = View.VISIBLE
+            binding.tvDashboard.tvDashboardRoot.visibility = View.GONE
+        }
+    }
+
+    private fun setupTvDashboard() {
+        binding.llPhoneBody.visibility = View.GONE
+        val tv = binding.tvDashboard
+        tv.tvDashboardRoot.visibility = View.VISIBLE
+
+        tvResultsAdapter = ResultsAdapter(
+            onReconnectClick = { server -> connectToVpnServer(server) },
+            onTraceClick = { item ->
+                val trace = item.check?.diagnosticTrace ?: "No trace recorded."
+                themedDialog("HTTP Trace — ${item.server?.displayName() ?: item.location}", R.drawable.ic_logs)
+                    .setMessage(trace)
+                    .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
+                    .setNegativeButton("Close", null)
+                    .show()
+            }
+        )
+        tv.rvTvResults.layoutManager = LinearLayoutManager(this)
+        tv.rvTvResults.adapter = tvResultsAdapter
+
+        tv.btnTvGetConfigFromPhone.setOnClickListener { openLanSyncDialog() }
+
+        tv.btnTvStartStop.setOnClickListener {
+            if (TestRunnerRepository.snapshot.value.isRunning) {
+                startService(TestRunnerForegroundService.stopIntent(this))
+            } else {
+                showAllComparisonRows = false
+                startWireGuardAutoTest()
+            }
+        }
+
+        tv.btnTvTestCurrent.setOnClickListener {
+            val config = buildConfigOrWarn(requireVpnCredentials = false) ?: return@setOnClickListener
+            ContextCompat.startForegroundService(
+                this,
+                TestRunnerForegroundService.testCurrentOnlyIntent(this, config)
+            )
+        }
+
+        tv.btnTvDisconnect.setOnClickListener {
+            ContextCompat.startForegroundService(
+                this,
+                TestRunnerForegroundService.disconnectWireGuardIntent(this)
+            )
+        }
+
+        tv.btnTvFilterAll.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ALL) }
+        tv.btnTvFilterLastWorked.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.LAST_WORKED) }
+        tv.btnTvFilterOnePerCountry.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ONE_PER_COUNTRY) }
+        tv.btnTvFilterEurope.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.EUROPE) }
+        tv.btnTvFilterAmericas.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.AMERICAS) }
+        tv.btnTvFilterAsia.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ASIA_PACIFIC) }
+        tv.btnTvFilterMeAfrica.setOnClickListener { applyTvQuickLocationFilter(LocationRegionFilter.ME_AFRICA) }
+        tv.btnTvFilterMore.setOnClickListener { openVendorAndLocationsDialog() }
+
+        tv.btnTvSortLatency.setOnClickListener {
+            comparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
+            updateTvSortButtons()
+            renderResults(TestRunnerRepository.snapshot.value)
+        }
+        tv.btnTvSortSpeed.setOnClickListener {
+            comparisonSortMode = ComparisonSortMode.HIGHEST_SPEED
+            updateTvSortButtons()
+            renderResults(TestRunnerRepository.snapshot.value)
+        }
+
+        tv.chipTvFilterWorking.setOnCheckedChangeListener { _, isChecked ->
+            showWorkingOnly = isChecked
+            renderResults(TestRunnerRepository.snapshot.value)
+        }
+
+        tvActiveFilter = if (prefs.isSelectAllLocations(currentVendor)) LocationRegionFilter.ALL else null
+        updateTvSortButtons()
+        updateTvFilterButtons()
+
+        // Smart initial D-pad focus: highlight Get Config from Phone until configured, then Start Test
+        val hasUrl = prefs.m3uUrl.isNotBlank()
+        val hasCreds = currentVendor == VpnVendor.CUSTOM ||
+            WireGuardConfParser.isRawPrivateKey(prefs.getPrivateKey(currentVendor))
+        tv.tvDashboardRoot.post {
+            if (!hasUrl || !hasCreds) {
+                tv.btnTvGetConfigFromPhone.requestFocus()
+            } else {
+                tv.btnTvStartStop.requestFocus()
+            }
+        }
+    }
+
+    private fun applyTvQuickLocationFilter(filter: LocationRegionFilter) {
+        if (availableServers.isEmpty()) {
+            toast("Loading ${currentVendor.displayName} locations...")
+            return
+        }
+        val state = LocationPickerFilterState(
+            allServers = availableServers,
+            selectedIds = mutableSetOf(),
+            lastWorkedIds = prefs.getLastWorkedServerIds(currentVendor)
+        )
+        val matches = state.setRegion(filter, replaceSelectionWithMatches = true)
+        if (matches.isEmpty()) {
+            val msg = if (filter == LocationRegionFilter.LAST_WORKED) {
+                "No working locations saved yet — run a test first."
+            } else {
+                "No ${currentVendor.displayName} servers in this filter."
+            }
+            toast(msg)
+            return
+        }
+        if (filter == LocationRegionFilter.ALL) {
+            prefs.setSelectAllLocations(currentVendor, true)
+            prefs.setSelectedServerIds(currentVendor, emptySet())
+        } else {
+            prefs.setSelectAllLocations(currentVendor, false)
+            prefs.setSelectedServerIds(currentVendor, matches.map { it.id }.toSet())
+        }
+        tvActiveFilter = filter
+        updateLocationsSummaryUi()
+        renderTvDashboard(TestRunnerRepository.snapshot.value)
+    }
+
+    private fun styleTvToggleButton(button: MaterialButton, active: Boolean) {
+        val teal = ContextCompat.getColor(this, R.color.surfshark_teal)
+        val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
+        val bgText = ContextCompat.getColor(this, R.color.bg_dark)
+        val primaryText = ContextCompat.getColor(this, R.color.text_primary)
+        val divider = ContextCompat.getColor(this, R.color.divider)
+
+        if (active) {
+            button.backgroundTintList = ColorStateList.valueOf(teal)
+            button.setTextColor(bgText)
+            button.strokeColor = ColorStateList.valueOf(teal)
+        } else {
+            button.backgroundTintList = ColorStateList.valueOf(darkBg)
+            button.setTextColor(primaryText)
+            button.strokeColor = ColorStateList.valueOf(divider)
+        }
+    }
+
+    private fun updateTvFilterButtons() {
+        if (!isTvMode) return
+        val tv = binding.tvDashboard
+        val total = availableServers.size
+        val lastWorkedCount = LocationPickerFilterState(
+            allServers = availableServers,
+            selectedIds = mutableSetOf(),
+            lastWorkedIds = prefs.getLastWorkedServerIds(currentVendor)
+        ).lastWorkedMatchCount()
+
+        tv.btnTvFilterAll.text = if (total > 0) "All ($total)" else "All"
+        tv.btnTvFilterLastWorked.text = if (lastWorkedCount > 0) "\u2713 Last Worked ($lastWorkedCount)" else "\u2713 Last Worked"
+
+        styleTvToggleButton(tv.btnTvFilterAll, tvActiveFilter == LocationRegionFilter.ALL)
+        styleTvToggleButton(tv.btnTvFilterLastWorked, tvActiveFilter == LocationRegionFilter.LAST_WORKED)
+        styleTvToggleButton(tv.btnTvFilterOnePerCountry, tvActiveFilter == LocationRegionFilter.ONE_PER_COUNTRY)
+        styleTvToggleButton(tv.btnTvFilterEurope, tvActiveFilter == LocationRegionFilter.EUROPE)
+        styleTvToggleButton(tv.btnTvFilterAmericas, tvActiveFilter == LocationRegionFilter.AMERICAS)
+        styleTvToggleButton(tv.btnTvFilterAsia, tvActiveFilter == LocationRegionFilter.ASIA_PACIFIC)
+        styleTvToggleButton(tv.btnTvFilterMeAfrica, tvActiveFilter == LocationRegionFilter.ME_AFRICA)
+    }
+
+    private fun updateTvSortButtons() {
+        if (!isTvMode) return
+        val tv = binding.tvDashboard
+        styleTvToggleButton(tv.btnTvSortLatency, comparisonSortMode == ComparisonSortMode.LOWEST_LATENCY)
+        styleTvToggleButton(tv.btnTvSortSpeed, comparisonSortMode == ComparisonSortMode.HIGHEST_SPEED)
+    }
+
+    private fun applyPhoneSetupCollapse(isRunning: Boolean, toggledByUser: Boolean = false) {
+        if (isTvMode) return
+        val state = if (toggledByUser) {
+            phoneSetupCollapse.toggleWhileRunning(isRunning)
+        } else {
+            phoneSetupCollapse.onRunnerStateChanged(isRunning)
+        }
+        binding.cardPhoneSetupCollapsed.visibility = if (state.showCollapsedBar) View.VISIBLE else View.GONE
+        binding.llPhoneSetupFields.visibility = if (state.showSetupFields) View.VISIBLE else View.GONE
+        binding.tvPhoneSetupCollapsedToggle.text = state.toggleLabel
+
+        if (state.showCollapsedBar) {
+            val selectedCount = getSelectedServers().size
+            val streamHost = try {
+                Uri.parse(prefs.m3uUrl).host?.takeIf { it.isNotBlank() } ?: "Stream ready"
+            } catch (_: Exception) {
+                "Stream ready"
+            }
+            binding.tvPhoneSetupCollapsedSummary.text =
+                "\uD83D\uDD12 ${currentVendor.displayName} ($selectedCount loc) • $streamHost"
+            if (!state.showSetupFields && !toggledByUser) {
+                currentFocus?.let { focused ->
+                    focused.clearFocus()
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+                }
+            }
         }
     }
 
@@ -566,11 +785,16 @@ class MainActivity : AppCompatActivity() {
             if (!TestRunnerRepository.snapshot.value.isRunning) {
                 binding.btnStartStop.text = "Start Auto-Test"
             }
+            updateTvFilterButtons()
+            if (isTvMode) renderTvDashboard(TestRunnerRepository.snapshot.value)
             return
         }
 
         val selectAll = prefs.isSelectAllLocations(currentVendor)
         val activeSelected = getSelectedServers()
+        if (selectAll) {
+            tvActiveFilter = LocationRegionFilter.ALL
+        }
 
         binding.tvLocationsSummary.text = if (selectAll) {
             if (currentVendor == VpnVendor.CUSTOM) {
@@ -594,6 +818,8 @@ class MainActivity : AppCompatActivity() {
             val count = if (selectAll) total else activeSelected.size
             binding.btnStartStop.text = "Start Test ($count)"
         }
+        updateTvFilterButtons()
+        if (isTvMode) renderTvDashboard(TestRunnerRepository.snapshot.value)
     }
 
     private fun updateVendorStatusLabel() {
@@ -801,9 +1027,11 @@ class MainActivity : AppCompatActivity() {
                 if (dialogServers.isNotEmpty() && workingSelection.size == dialogServers.size) {
                     prefs.setSelectAllLocations(dialogVendor, true)
                     prefs.setSelectedServerIds(dialogVendor, emptySet())
+                    tvActiveFilter = LocationRegionFilter.ALL
                 } else {
                     prefs.setSelectAllLocations(dialogVendor, false)
                     prefs.setSelectedServerIds(dialogVendor, workingSelection.toSet())
+                    tvActiveFilter = null
                 }
                 if (dialogVendor != currentVendor) {
                     selectVendor(dialogVendor, savePrevious = true, forceRefreshApi = false)
@@ -819,9 +1047,13 @@ class MainActivity : AppCompatActivity() {
     private fun restorePrefs() {
         binding.etM3uUrl.setText(prefs.m3uUrl)
         updateAdvancedSummaryUi()
+        if (isTvMode) {
+            renderTvDashboard(TestRunnerRepository.snapshot.value)
+        }
     }
 
     private fun savePrefsFromInputs() {
+        if (isTvMode) return
         if (currentVendor != VpnVendor.CUSTOM) {
             prefs.setPrivateKey(currentVendor, binding.etWgPrivateKey.text?.toString().orEmpty())
         }
@@ -841,6 +1073,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     binding.btnTestCurrent.isEnabled = !snap.isRunning
                     updateVendorStatusLabel()
+                    applyPhoneSetupCollapse(snap.isRunning)
 
                     if (snap.isRunning) {
                         binding.progressRunner.visibility = View.VISIBLE
@@ -869,11 +1102,12 @@ class MainActivity : AppCompatActivity() {
                 it.status != TestStatus.TESTING_STREAM
         }
 
-        binding.tvResultsHeader.text = if (snap.results.isEmpty()) {
+        val headerText = if (snap.results.isEmpty()) {
             "Results"
         } else {
             "Results ($passCount working • $testedCount/${snap.results.size})"
         }
+        binding.tvResultsHeader.text = headerText
 
         renderWorkingComparison(snap)
 
@@ -894,8 +1128,8 @@ class MainActivity : AppCompatActivity() {
             snap.results.sortedWith(
                 compareBy<LocationTestResult> {
                     when (it.status) {
-                        TestStatus.PASS -> 0
-                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM -> 1
+                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM -> 0
+                        TestStatus.PASS -> 1
                         TestStatus.PLAYLIST_ONLY_OK -> 2
                         TestStatus.FAIL -> 3
                         TestStatus.VPN_ERROR -> 4
@@ -911,6 +1145,121 @@ class MainActivity : AppCompatActivity() {
             )
         }
         adapter.submitList(baseList)
+
+        if (isTvMode) {
+            renderTvDashboard(snap, baseList)
+        }
+    }
+
+    private fun renderTvDashboard(
+        snap: RunnerSnapshot,
+        sortedResults: List<LocationTestResult>? = null
+    ) {
+        if (!isTvMode) return
+        val tv = binding.tvDashboard
+
+        val selectedServers = getSelectedServers()
+        val hasUrl = prefs.m3uUrl.isNotBlank()
+        val hasKey = currentVendor == VpnVendor.CUSTOM && availableServers.isNotEmpty() ||
+            (currentVendor != VpnVendor.CUSTOM && WireGuardConfParser.isRawPrivateKey(prefs.getPrivateKey(currentVendor)))
+
+        if (!hasUrl || !hasKey) {
+            tv.tvTvConfigSummary.text = "Ready to sync — press 'Get Config from Phone'"
+            tv.tvTvConfigDetail.text = buildString {
+                append(if (hasKey) "✓ ${currentVendor.displayName} key ready" else "⚠ Missing VPN key")
+                append("  •  ")
+                append(if (hasUrl) "✓ Stream URL ready" else "⚠ Missing Stream URL")
+            }
+        } else {
+            val streamHost = try {
+                Uri.parse(prefs.m3uUrl).host?.takeIf { it.isNotBlank() } ?: "Stream ready"
+            } catch (_: Exception) {
+                "Stream ready"
+            }
+            tv.tvTvConfigSummary.text =
+                "${currentVendor.displayName} • ${selectedServers.size} / ${availableServers.size} locations selected • $streamHost"
+            tv.tvTvConfigDetail.text = if (snap.connectedWireGuardServer != null) {
+                "\u2713 Connected: ${snap.connectedWireGuardServer}"
+            } else {
+                "UA: ${prefs.userAgent} • Sample: ${TestConfig.formatSampleSizeLabel(prefs.streamSampleBytes)}"
+            }
+        }
+
+        if (snap.isRunning) {
+            tv.btnTvStartStop.text = "Stop (${snap.currentIndex}/${snap.totalLocations})"
+        } else {
+            val count = selectedServers.size
+            tv.btnTvStartStop.text = if (count > 0) "Start Test ($count)" else "Start Test"
+        }
+        tv.btnTvTestCurrent.isEnabled = !snap.isRunning
+        tv.btnTvDisconnect.visibility = if (snap.connectedWireGuardServer != null) View.VISIBLE else View.GONE
+
+        tv.tvTvRunnerStatus.text = snap.statusMessage
+        if (snap.isRunning) {
+            tv.progressTvRunner.visibility = View.VISIBLE
+            if (snap.totalLocations > 0) {
+                tv.progressTvRunner.isIndeterminate = false
+                tv.progressTvRunner.max = snap.totalLocations
+                tv.progressTvRunner.progress = snap.currentIndex
+            } else {
+                tv.progressTvRunner.isIndeterminate = true
+            }
+        } else {
+            tv.progressTvRunner.visibility = View.GONE
+        }
+
+        // Earth Map pins: live test results if a test has started/completed, else preview of selected locations
+        val pins = if (snap.results.isNotEmpty()) {
+            GeoLocationLookup.buildPinsFromResults(snap.results)
+        } else {
+            GeoLocationLookup.buildQueuedPinsFromServers(selectedServers)
+        }
+        tv.worldMapView.setPins(pins)
+
+        val testingCount = pins.count { it.status == MapPinStatus.TESTING }
+        val workingCount = pins.count { it.status == MapPinStatus.WORKING }
+        val queuedCount = pins.count { it.status == MapPinStatus.QUEUED }
+        val failedCount = pins.count { it.status == MapPinStatus.FAILED }
+        tv.tvMapLegendTesting.text = "\u25CF Testing: $testingCount"
+        tv.tvMapLegendWorking.text = "\u25CF Working: $workingCount"
+        tv.tvMapLegendQueued.text = "\u25CF Queued: $queuedCount"
+        tv.tvMapLegendFailed.text = "\u25CF Failed: $failedCount"
+
+        // Latency & Speed Graph for working locations (lights up as soon as 1+ location works)
+        val graphSummary = WorkingComparisonHelper.buildForGraph(
+            results = snap.results,
+            sortMode = comparisonSortMode
+        )
+        if (graphSummary != null) {
+            tv.tvTvGraphTitle.text = "Latency & Speed (${graphSummary.rows.size} working)"
+            val fastSpeed = WorkingComparisonHelper.formatSpeedLabel(graphSummary.highestSpeed).substringBefore(" (")
+            tv.tvTvGraphHighlights.text =
+                "\u26A1 Best ms: ${graphSummary.lowestLatency.location} (${graphSummary.lowestLatency.latencyMs}ms)  •  \uD83D\uDE80 Fast: ${graphSummary.highestSpeed.location} ($fastSpeed)"
+            tv.graphTvWorking.setData(graphSummary.rows, maxRows = 6)
+        } else {
+            tv.tvTvGraphTitle.text = "Latency & Speed Graph"
+            tv.tvTvGraphHighlights.text = if (snap.isRunning) {
+                "Waiting for first working location..."
+            } else {
+                "Start a test to plot latency & speed for working locations"
+            }
+            tv.graphTvWorking.setData(emptyList())
+        }
+
+        // Live tested locations list
+        val testedCount = snap.results.count {
+            it.status != TestStatus.PENDING &&
+                it.status != TestStatus.CONNECTING_VPN &&
+                it.status != TestStatus.TESTING_STREAM
+        }
+        tv.tvTvResultsHeader.text = if (snap.results.isEmpty()) {
+            "Tested Locations (${selectedServers.size} ready)"
+        } else {
+            "Tested Locations ($workingCount working • $testedCount/${snap.results.size})"
+        }
+        if (sortedResults != null && ::tvResultsAdapter.isInitialized) {
+            tvResultsAdapter.submitList(sortedResults)
+        }
     }
 
     private fun renderWorkingComparison(snap: RunnerSnapshot) {
@@ -931,6 +1280,7 @@ class MainActivity : AppCompatActivity() {
             append("\n\uD83D\uDE80 Highest speed: ${summary.highestSpeed.location} (${summary.highestSpeed.speedKbps} kbps)")
             append(" • Tap any row to connect")
         }
+        binding.graphPhoneWorking.setData(summary.rows, maxRows = 6)
 
         val maxCollapsedRows = 6
         val visibleRows = if (showAllComparisonRows || summary.rows.size <= maxCollapsedRows) {

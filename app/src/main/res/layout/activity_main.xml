@@ -82,6 +82,67 @@
                 android:src="@drawable/ic_settings" />
         </LinearLayout>
 
+        <!-- Phone / Tablet Body (collapsed automatically for VPN+Stream while testing) -->
+        <LinearLayout
+            android:id="@+id/llPhoneBody"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Collapsed VPN & Stream Summary Bar (shown while tests are running on Phone/Tablet) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/cardPhoneSetupCollapsed"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?attr/selectableItemBackground"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/surface_dark"
+                app:cardCornerRadius="12dp"
+                app:strokeColor="@color/surfshark_teal_dark"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="10dp">
+
+                    <TextView
+                        android:id="@+id/tvPhoneSetupCollapsedSummary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="VPN &amp; Stream fields collapsed during test"
+                        android:textColor="@color/text_primary"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvPhoneSetupCollapsedToggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="Show ▾"
+                        android:textColor="@color/surfshark_teal"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Collapsible VPN & Stream Fields Container -->
+            <LinearLayout
+                android:id="@+id/llPhoneSetupFields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
         <!-- Step 1: Compact VPN & Locations Card -->
         <com.google.android.material.card.MaterialCardView
             android:layout_width="match_parent"
@@ -304,6 +365,7 @@
                     android:textSize="11sp" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
+            </LinearLayout>
 
         <!-- Step 3: Action Row -->
         <LinearLayout
@@ -443,6 +505,12 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
 
+                <com.streamchecker.vpn.ui.WorkingMetricsGraphView
+                    android:id="@+id/graphPhoneWorking"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" />
+
                 <LinearLayout
                     android:id="@+id/llComparisonRows"
                     android:layout_width="match_parent"
@@ -519,6 +587,13 @@
             android:textAlignment="center"
             android:textColor="@color/text_secondary"
             android:textSize="10sp" />
+        </LinearLayout>
+
+        <!-- Dedicated Simplified Google TV Dashboard (shown automatically on Android TV / Google TV) -->
+        <include
+            android:id="@+id/tvDashboard"
+            layout="@layout/layout_tv_dashboard"
+            android:visibility="gone" />
 
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

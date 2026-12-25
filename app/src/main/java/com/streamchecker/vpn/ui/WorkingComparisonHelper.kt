@@ -42,9 +42,19 @@ object WorkingComparisonHelper {
         sortMode: ComparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
     ): WorkingComparisonSummary? {
         if (stopOnFirstWorking) return null
+        val summary = buildForGraph(results, sortMode) ?: return null
+        return if (summary.rows.size >= 2) summary else null
+    }
 
+    /**
+     * Builds latency & speed metrics for 1 or more working locations (used by the TV & Phone graph).
+     */
+    fun buildForGraph(
+        results: List<LocationTestResult>,
+        sortMode: ComparisonSortMode = ComparisonSortMode.LOWEST_LATENCY
+    ): WorkingComparisonSummary? {
         val working = results.filter { it.status == TestStatus.PASS && it.check != null }
-        if (working.size < 2) return null
+        if (working.isEmpty()) return null
 
         data class RawEntry(
             val location: String,

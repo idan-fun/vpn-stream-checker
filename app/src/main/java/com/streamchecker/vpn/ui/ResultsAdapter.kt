@@ -34,17 +34,18 @@ class ResultsAdapter(
             val ctx = binding.root.context
             binding.tvLocationName.text = item.server?.displayName() ?: item.location
 
-            val (badgeText, badgeColorRes) = when (item.status) {
-                TestStatus.PASS -> "WORKING" to R.color.status_pass
-                TestStatus.PLAYLIST_ONLY_OK -> "STREAM ERR" to R.color.status_warn
-                TestStatus.FAIL -> "BLOCKED / FAIL" to R.color.status_fail
-                TestStatus.VPN_ERROR -> "VPN ERROR" to R.color.status_fail
-                TestStatus.CONNECTING_VPN -> "CONNECTING" to R.color.surfshark_teal_dark
-                TestStatus.TESTING_STREAM -> "TESTING" to R.color.surfshark_teal
-                TestStatus.PENDING -> "QUEUED" to R.color.status_idle
-                TestStatus.SKIPPED -> "SKIPPED" to R.color.status_idle
+            val (badgeText, badgeColorRes, strokeColorRes) = when (item.status) {
+                TestStatus.PASS -> Triple("WORKING", R.color.status_pass, R.color.status_pass)
+                TestStatus.PLAYLIST_ONLY_OK -> Triple("STREAM ERR", R.color.status_warn, R.color.status_warn)
+                TestStatus.FAIL -> Triple("BLOCKED / FAIL", R.color.status_fail, R.color.divider)
+                TestStatus.VPN_ERROR -> Triple("VPN ERROR", R.color.status_fail, R.color.divider)
+                TestStatus.CONNECTING_VPN -> Triple("CONNECTING", R.color.status_testing, R.color.status_testing)
+                TestStatus.TESTING_STREAM -> Triple("TESTING", R.color.status_testing, R.color.status_testing)
+                TestStatus.PENDING -> Triple("QUEUED", R.color.status_queued, R.color.divider)
+                TestStatus.SKIPPED -> Triple("SKIPPED", R.color.status_idle, R.color.divider)
             }
 
+            binding.root.strokeColor = ContextCompat.getColor(ctx, strokeColorRes)
             binding.tvStatusBadge.text = badgeText
             binding.tvStatusBadge.background = GradientDrawable().apply {
                 cornerRadius = 18f

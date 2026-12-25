@@ -8,6 +8,8 @@
     <color name="text_primary">#F0F6FC</color>
     <color name="text_secondary">#8B949E</color>
     <color name="status_pass">#2EA043</color>
+    <color name="status_testing">#D97706</color>
+    <color name="status_queued">#2563EB</color>
     <color name="status_fail">#F85149</color>
     <color name="status_warn">#D29922</color>
     <color name="status_idle">#6E7681</color>

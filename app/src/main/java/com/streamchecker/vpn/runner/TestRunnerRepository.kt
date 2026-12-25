@@ -2,6 +2,7 @@ package com.streamchecker.vpn.runner
 
 import com.streamchecker.vpn.model.LocationTestResult
 import com.streamchecker.vpn.model.RunnerSnapshot
+import com.streamchecker.vpn.model.VpnServer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,6 +37,29 @@ object TestRunnerRepository {
         }
         _logs.value = emptyList()
         log("Started test run (${locations.size} locations)")
+    }
+
+    fun resetForServerRun(servers: List<VpnServer>, stopOnFirstWorking: Boolean = false) {
+        _snapshot.update { prev ->
+            RunnerSnapshot(
+                isRunning = true,
+                stopOnFirstWorking = stopOnFirstWorking,
+                connectedWireGuardServer = prev.connectedWireGuardServer,
+                currentLocation = null,
+                currentIndex = 0,
+                totalLocations = servers.size,
+                statusMessage = "Starting test across ${servers.size} location(s)...",
+                results = servers.map { server ->
+                    LocationTestResult(
+                        location = server.displayName(),
+                        server = server
+                    )
+                },
+                workingLocationFound = null
+            )
+        }
+        _logs.value = emptyList()
+        log("Started test run (${servers.size} locations)")
     }
 
     fun updateStatus(
