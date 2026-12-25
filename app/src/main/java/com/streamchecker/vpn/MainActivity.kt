@@ -308,6 +308,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.btnTestCurrent.setOnClickListener {
             val config = buildConfigOrWarn(requireVpnCredentials = false) ?: return@setOnClickListener
+            TestRunnerRepository.markStarting("Testing current connection...")
             ContextCompat.startForegroundService(
                 this,
                 TestRunnerForegroundService.testCurrentOnlyIntent(this, config)
@@ -465,6 +466,7 @@ class MainActivity : AppCompatActivity() {
 
         tv.btnTvTestCurrent.setOnClickListener {
             val config = buildConfigOrWarn(requireVpnCredentials = false) ?: return@setOnClickListener
+            TestRunnerRepository.markStarting("Testing current connection...")
             ContextCompat.startForegroundService(
                 this,
                 TestRunnerForegroundService.testCurrentOnlyIntent(this, config)
@@ -1396,15 +1398,25 @@ class MainActivity : AppCompatActivity() {
                 TestRunnerRepository.snapshot.collect { snap ->
                     binding.tvRunnerStatus.text = snap.statusMessage
 
+                    val tealColor = ContextCompat.getColor(this@MainActivity, R.color.surfshark_teal)
+                    val stopRedColor = Color.parseColor("#DC2626")
                     if (snap.isRunning) {
-                        binding.btnStartStop.text = "Stop (${snap.currentIndex}/${snap.totalLocations})"
+                        binding.btnStartStop.text = if (snap.totalLocations > 0) {
+                            "Stop (${snap.currentIndex}/${snap.totalLocations})"
+                        } else {
+                            "Starting\u2026 (Tap to Stop)"
+                        }
+                        binding.btnStartStop.backgroundTintList = ColorStateList.valueOf(stopRedColor)
+                        binding.btnStartStop.setTextColor(Color.WHITE)
                         binding.btnTestCurrent.visibility = View.GONE
-                        binding.btnPauseResume.visibility = View.VISIBLE
+                        binding.btnPauseResume.visibility = if (snap.totalLocations > 0) View.VISIBLE else View.GONE
                         binding.btnPauseResume.text = if (snap.isPaused) "Resume" else "Pause"
                         val pauseColor = if (snap.isPaused) Color.parseColor("#34D399") else Color.parseColor("#FBBF24")
                         binding.btnPauseResume.setTextColor(pauseColor)
                         binding.btnPauseResume.strokeColor = ColorStateList.valueOf(pauseColor)
                     } else {
+                        binding.btnStartStop.backgroundTintList = ColorStateList.valueOf(tealColor)
+                        binding.btnStartStop.setTextColor(Color.parseColor("#041F20"))
                         binding.btnTestCurrent.visibility = View.VISIBLE
                         binding.btnPauseResume.visibility = View.GONE
                         updateLocationsSummaryUi()
@@ -1531,18 +1543,58 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun resolveFilteredDisplayResults(
+        snap: RunnerSnapshot,
+        selectedServers: List<VpnServer>
+    ): List<LocationTestResult> {
+        if (snap.isRunning && snap.results.isNotEmpty()) {
+            return snap.results
+        }
+        if (selectedServers.isNotEmpty()) {
+            val byServerId = HashMap<String, LocationTestResult>(snap.results.size)
+            val byLocation = HashMap<String, LocationTestResult>(snap.results.size)
+            for (res in snap.results) {
+                res.server?.id?.lowercase()?.let { byServerId[it] = res }
+                byLocation[res.location.lowercase()] = res
+            }
+            return selectedServers.map { srv ->
+                byServerId[srv.id.lowercase()]
+                    ?: byLocation[srv.displayName().lowercase()]
+                    ?: LocationTestResult(
+                        location = srv.displayName(),
+                        server = srv,
+                        status = TestStatus.PENDING
+                    )
+            }
+        }
+        return snap.results
+    }
+
+    private fun activeMapRegionLabel(selectedServers: List<VpnServer>): String? = when (activeQuickFilter) {
+        LocationRegionFilter.EUROPE -> "Europe"
+        LocationRegionFilter.AMERICAS -> "Americas"
+        LocationRegionFilter.ASIA_PACIFIC -> "Asia-Pacific"
+        LocationRegionFilter.ME_AFRICA -> "ME & Africa"
+        LocationRegionFilter.LAST_WORKED -> "Last Worked"
+        LocationRegionFilter.ONE_PER_COUNTRY -> "1 / Country"
+        LocationRegionFilter.ALL -> null
+        null -> if (availableServers.isNotEmpty() && selectedServers.size < availableServers.size) {
+            "${selectedServers.size} Filtered"
+        } else {
+            null
+        }
+    }
+
     private fun renderPhoneWorldMap(snap: RunnerSnapshot) {
         if (isTvMode) return
         val selectedServers = getSelectedServers()
-        val hasLocations = snap.results.isNotEmpty() || selectedServers.isNotEmpty()
+        val displayResults = resolveFilteredDisplayResults(snap, selectedServers)
+        val hasLocations = displayResults.isNotEmpty()
         binding.cardPhoneWorldMap.visibility = if (hasLocations) View.VISIBLE else View.GONE
         if (!hasLocations) return
 
-        val pins = if (snap.results.isNotEmpty()) {
-            GeoLocationLookup.buildPinsFromResults(snap.results)
-        } else {
-            GeoLocationLookup.buildQueuedPinsFromServers(selectedServers)
-        }
+        val pins = GeoLocationLookup.buildPinsFromResults(displayResults)
+        val regionLabel = if (snap.isRunning) null else activeMapRegionLabel(selectedServers)
         val testingCount = pins.count { it.status == MapPinStatus.TESTING }
         val workingCount = pins.count { it.status == MapPinStatus.WORKING }
         val queuedCount = pins.count { it.status == MapPinStatus.QUEUED }
@@ -1552,6 +1604,8 @@ class MainActivity : AppCompatActivity() {
             "Global Test Map  •  $workingCount working, $queuedCount queued"
         } else if (snap.isRunning) {
             "Global Test Map  •  Live"
+        } else if (!regionLabel.isNullOrBlank()) {
+            "Global Test Map ($regionLabel • ${pins.size})"
         } else {
             "Global Test Map (${pins.size} locations)"
         }
@@ -1560,7 +1614,7 @@ class MainActivity : AppCompatActivity() {
         binding.tvPhoneMapToggle.text = if (isPhoneMapExpanded) "Hide \u25B4" else "Show \u25BE"
 
         if (isPhoneMapExpanded) {
-            binding.phoneWorldMapView.setPins(pins)
+            binding.phoneWorldMapView.setPins(pins, regionLabel = regionLabel)
             binding.tvPhoneMapLegendTesting.text = "\u25CF Test: $testingCount"
             binding.tvPhoneMapLegendWorking.text = "\u25CF Work: $workingCount"
             binding.tvPhoneMapLegendQueued.text = "\u25CF Queue: $queuedCount"
@@ -1600,11 +1654,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val teal = ContextCompat.getColor(this, R.color.surfshark_teal)
+        val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
+        val onPrimary = Color.parseColor("#041F20")
+        val stopRed = Color.parseColor("#DC2626")
+        val stopRedFocused = Color.parseColor("#EF4444")
+
         if (snap.isRunning) {
-            tv.btnTvStartStop.text = "Stop (${snap.currentIndex}/${snap.totalLocations})"
-            tv.btnTvPauseResume.visibility = View.VISIBLE
+            tv.btnTvStartStop.text = if (snap.totalLocations > 0) {
+                "Stop (${snap.currentIndex}/${snap.totalLocations})"
+            } else {
+                "Starting\u2026 (Stop)"
+            }
+            TvFocusStyler.styleActionButton(
+                button = tv.btnTvStartStop,
+                isPrimaryFilled = true,
+                restingStrokeColor = stopRed,
+                restingFillColor = stopRed,
+                restingTextColor = Color.WHITE,
+                focusedFillColor = stopRedFocused
+            )
+            tv.btnTvPauseResume.visibility = if (snap.totalLocations > 0) View.VISIBLE else View.GONE
             tv.btnTvPauseResume.text = if (snap.isPaused) "Resume" else "Pause"
-            val darkBg = ContextCompat.getColor(this, R.color.surface_dark)
             val accent = if (snap.isPaused) Color.parseColor("#34D399") else Color.parseColor("#FBBF24")
             TvFocusStyler.styleActionButton(
                 button = tv.btnTvPauseResume,
@@ -1616,6 +1687,13 @@ class MainActivity : AppCompatActivity() {
         } else {
             val count = selectedServers.size
             tv.btnTvStartStop.text = if (count > 0) "Start Test ($count)" else "Start Test"
+            TvFocusStyler.styleActionButton(
+                button = tv.btnTvStartStop,
+                isPrimaryFilled = true,
+                restingStrokeColor = teal,
+                restingFillColor = teal,
+                restingTextColor = onPrimary
+            )
             tv.btnTvPauseResume.visibility = View.GONE
         }
         tv.btnTvTestCurrent.visibility = if (snap.isRunning) View.GONE else View.VISIBLE
@@ -1652,13 +1730,11 @@ class MainActivity : AppCompatActivity() {
             tv.tvTvRunnerEta.visibility = View.GONE
         }
 
-        // Earth Map pins: live test results if a test has started/completed, else preview of selected locations
-        val pins = if (snap.results.isNotEmpty()) {
-            GeoLocationLookup.buildPinsFromResults(snap.results)
-        } else {
-            GeoLocationLookup.buildQueuedPinsFromServers(selectedServers)
-        }
-        tv.worldMapView.setPins(pins)
+        // Earth Map pins always reflect active filter (preserving test outcomes for filtered locations) and auto-zoom smoothly
+        val displayResults = resolveFilteredDisplayResults(snap, selectedServers)
+        val regionLabel = if (snap.isRunning) null else activeMapRegionLabel(selectedServers)
+        val pins = GeoLocationLookup.buildPinsFromResults(displayResults)
+        tv.worldMapView.setPins(pins, regionLabel = regionLabel)
 
         val testingCount = pins.count { it.status == MapPinStatus.TESTING }
         val workingCount = pins.count { it.status == MapPinStatus.WORKING }
@@ -1669,62 +1745,52 @@ class MainActivity : AppCompatActivity() {
         tv.tvMapLegendQueued.text = "\u25CF Queued: $queuedCount"
         tv.tvMapLegendFailed.text = "\u25CF Failed: $failedCount"
 
-        renderTvCombinedLocationsCard(snap, selectedServers)
+        renderTvCombinedLocationsCard(snap, displayResults)
     }
 
     private fun renderTvCombinedLocationsCard(
         snap: RunnerSnapshot,
-        selectedServers: List<VpnServer>
+        displayResults: List<LocationTestResult>
     ) {
         val tv = binding.tvDashboard
 
         val graphSummary = WorkingComparisonHelper.buildForGraph(
-            results = snap.results,
+            results = displayResults,
             sortMode = comparisonSortMode
         )
 
         // Pair each working comparison row back to its full LocationTestResult for click-details
-        val workingByKey = snap.results
+        val workingByKey = displayResults
             .filter { it.status == TestStatus.PASS }
             .associateBy { it.server?.id ?: it.location }
         val workingPairs = graphSummary?.rows?.mapNotNull { row ->
             val res = workingByKey[row.server?.id ?: row.location]
-                ?: snap.results.firstOrNull {
+                ?: displayResults.firstOrNull {
                     it.status == TestStatus.PASS &&
                         (it.server?.displayName() == row.location || it.location == row.location)
                 }
             res?.let { row to it }
         }.orEmpty()
 
-        val otherItems: List<LocationTestResult> = if (snap.results.isNotEmpty()) {
-            snap.results
-                .filter { it.status != TestStatus.PASS }
-                .sortedBy {
-                    when (it.status) {
-                        TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM -> 0
-                        TestStatus.PLAYLIST_ONLY_OK -> 1
-                        TestStatus.FAIL -> 2
-                        TestStatus.VPN_ERROR -> 3
-                        TestStatus.PENDING -> 4
-                        else -> 5
-                    }
+        val otherItems: List<LocationTestResult> = displayResults
+            .filter { it.status != TestStatus.PASS }
+            .sortedBy {
+                when (it.status) {
+                    TestStatus.CONNECTING_VPN, TestStatus.TESTING_STREAM -> 0
+                    TestStatus.PLAYLIST_ONLY_OK -> 1
+                    TestStatus.FAIL -> 2
+                    TestStatus.VPN_ERROR -> 3
+                    TestStatus.PENDING -> 4
+                    else -> 5
                 }
-        } else {
-            selectedServers.map { srv ->
-                LocationTestResult(
-                    location = srv.displayName(),
-                    server = srv,
-                    status = TestStatus.PENDING
-                )
             }
-        }
 
         tv.tvTvCombinedTitle.text = if (workingPairs.isNotEmpty()) {
             "Locations (${workingPairs.size} working)"
-        } else if (snap.results.isNotEmpty()) {
-            "Locations (${snap.results.size} in test)"
+        } else if (snap.isRunning && displayResults.isNotEmpty()) {
+            "Locations (${displayResults.size} in test)"
         } else {
-            "Locations (${selectedServers.size} ready)"
+            "Locations (${displayResults.size} ready)"
         }
 
         val maxLatencyMs = (workingPairs.maxOfOrNull { it.first.latencyMs } ?: 1L).coerceAtLeast(1L)
@@ -2038,7 +2104,12 @@ class MainActivity : AppCompatActivity() {
             toast("Please select at least one location.")
             return
         }
+        val selectedPreview = getSelectedServers()
         ensureVpnPermissionThen {
+            TestRunnerRepository.markStarting(
+                message = "Starting — loading ${currentVendor.displayName} VPN locations...",
+                initialServers = selectedPreview
+            )
             ContextCompat.startForegroundService(
                 this,
                 TestRunnerForegroundService.startWireGuardBatchIntent(this, config)

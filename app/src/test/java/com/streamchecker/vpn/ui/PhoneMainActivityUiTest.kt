@@ -251,4 +251,43 @@ class PhoneMainActivityUiTest {
         assertFalse("Smart Test Order should persist as false", prefs.smartTestOrder)
         assertTrue("Stop on First Working should persist as true", prefs.stopOnFirstWorking)
     }
+
+    @Test
+    fun phoneFilteringZoomsMapAndStartIndicatesStartingImmediately() {
+        val activity = launchPhoneActivity()
+        val phoneMap = activity.findViewById<WorldMapView>(R.id.phoneWorldMapView)
+        phoneMap.measure(
+            View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY)
+        )
+        phoneMap.layout(0, 0, 640, 360)
+
+        // Filter to Europe -> Phone map should zoom into Europe and reflect 2 locations
+        activity.findViewById<MaterialButton>(R.id.btnPhoneFilterEurope).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertTrue(
+            "Phone map title should show Europe filter (got: ${activity.findViewById<TextView>(R.id.tvPhoneMapTitle).text})",
+            activity.findViewById<TextView>(R.id.tvPhoneMapTitle).text.toString().contains("Europe")
+        )
+        assertTrue(
+            "Phone map should zoom into Europe (zoom=${phoneMap.currentViewport.zoomFactor}x)",
+            phoneMap.currentViewport.zoomFactor >= 2.0
+        )
+
+        // Click Start button -> immediately indicates Starting and collapses setup fields
+        val btnStartStop = activity.findViewById<MaterialButton>(R.id.btnStartStop)
+        btnStartStop.performClick()
+        flushMainLooper()
+
+        assertTrue(
+            "Phone Start button must immediately indicate Starting (got: ${btnStartStop.text})",
+            btnStartStop.text.toString().contains("Starting")
+        )
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.llPhoneSetupFields).visibility)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.progressRunner).visibility)
+        assertEquals(
+            TestRunnerForegroundService.ACTION_START_WIREGUARD_BATCH,
+            popStartedService(activity)?.action
+        )
+    }
 }

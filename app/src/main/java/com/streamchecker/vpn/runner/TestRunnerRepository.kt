@@ -21,6 +21,38 @@ object TestRunnerRepository {
 
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
+    fun markStarting(
+        message: String,
+        initialServers: List<VpnServer> = emptyList()
+    ) {
+        _snapshot.update { prev ->
+            val previewResults = if (initialServers.isNotEmpty()) {
+                initialServers.map { server ->
+                    LocationTestResult(
+                        location = server.displayName(),
+                        server = server
+                    )
+                }
+            } else {
+                prev.results
+            }
+            RunnerSnapshot(
+                isRunning = true,
+                isPaused = false,
+                stopOnFirstWorking = prev.stopOnFirstWorking,
+                connectedWireGuardServer = prev.connectedWireGuardServer,
+                currentLocation = null,
+                currentIndex = 0,
+                totalLocations = 0,
+                etaRemainingMs = null,
+                statusMessage = message,
+                results = previewResults,
+                workingLocationFound = null
+            )
+        }
+        log(message)
+    }
+
     fun resetForRun(locations: List<String>, stopOnFirstWorking: Boolean = false) {
         _snapshot.update { prev ->
             RunnerSnapshot(

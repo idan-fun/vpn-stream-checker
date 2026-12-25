@@ -41,16 +41,16 @@ object TvFocusStyler {
         isPrimaryFilled: Boolean,
         restingStrokeColor: Int,
         restingFillColor: Int,
-        restingTextColor: Int
+        restingTextColor: Int,
+        focusedFillColor: Int? = null
     ) {
         val dp = button.resources.displayMetrics.density
+        val activeFocusFill = focusedFillColor ?: if (isPrimaryFilled) FOCUSED_TEAL_FILL else FOCUSED_SLATE_FILL
         fun apply(hasFocus: Boolean) {
             if (hasFocus) {
                 button.strokeWidth = (2.5f * dp).toInt()
                 button.strokeColor = ColorStateList.valueOf(if (isPrimaryFilled) FOCUS_RING_WHITE else FOCUS_RING_CYAN)
-                button.backgroundTintList = ColorStateList.valueOf(
-                    if (isPrimaryFilled) FOCUSED_TEAL_FILL else FOCUSED_SLATE_FILL
-                )
+                button.backgroundTintList = ColorStateList.valueOf(activeFocusFill)
                 button.setTextColor(if (isPrimaryFilled) restingTextColor else FOCUS_RING_WHITE)
                 animateScale(button, 1.06f, 8f * dp)
             } else {

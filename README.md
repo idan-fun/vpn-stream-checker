@@ -3,7 +3,7 @@
 An open-source Android & Google TV network diagnostic app that automatically switches across WireGuard VPN server locations to test which routes can load and play your M3U/M3U+, HLS (`.m3u8`), or MPEG-TS (`.ts`) stream without HTTP `403` / `511` / `884` / geo-block errors — **with zero Accessibility permissions, zero root, and zero ads**.
 
 - **Download & Full Usage Guide (GitHub Pages):** https://idan-fun.github.io/vpn-stream-checker/
-- **Direct APK Download (v1.3.8):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
+- **Direct APK Download (v1.3.9):** https://idan-fun.github.io/vpn-stream-checker/downloads/vpn-stream-checker-release.apk
 - **Privacy Policy:** https://idan-fun.github.io/vpn-stream-checker/privacy-policy.html
 - **Buy Me a Tea (Optional Tip via PayPal.Me):** https://paypal.me/IdanDrinksTea
 

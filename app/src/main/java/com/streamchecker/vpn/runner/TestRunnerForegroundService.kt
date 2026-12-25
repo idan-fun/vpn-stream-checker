@@ -454,7 +454,7 @@ class TestRunnerForegroundService : Service() {
         activeJob = serviceScope.launch {
             prevJob?.cancelAndJoin()
             val vendor = config.vendor
-            TestRunnerRepository.updateStatus("Updating live ${vendor.displayName} server list...")
+            TestRunnerRepository.markStarting("Loading ${vendor.displayName} VPN locations...")
 
             val allServers: List<VpnServer> = try {
                 catalog.fetchServers(vendor, this@TestRunnerForegroundService, forceRefresh = vendor.hasLiveApi)

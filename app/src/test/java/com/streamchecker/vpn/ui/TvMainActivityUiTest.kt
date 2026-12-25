@@ -528,4 +528,70 @@ class TvMainActivityUiTest {
         assertTrue(pickerDialog.isShowing)
         pickerDialog.dismiss()
     }
+
+    @Test
+    fun tvFilteringReflectsOnMapAndZoomsEvenAfterPreviousRun() {
+        val servers = sampleServers(6) // 3 Europe (Frankfurt, Amsterdam, Berlin), 1 US, 1 JP, 1 IL
+        seedCatalog(servers)
+        TestRunnerRepository.resetForServerRun(servers)
+        TestRunnerRepository.updateResult(
+            LocationTestResult(
+                servers[0].displayName(), servers[0], TestStatus.PASS,
+                check = passingCheck(ttfbMs = 130L, speedKbps = 9_500)
+            )
+        )
+        TestRunnerRepository.markFinished("Finished")
+
+        val activity = launchTvActivity()
+        layoutAtTvViewport(activity)
+        flushMainLooper()
+
+        val worldMap = activity.findViewById<WorldMapView>(R.id.worldMapView)
+        val legendWorking = activity.findViewById<TextView>(R.id.tvMapLegendWorking)
+        val legendQueued = activity.findViewById<TextView>(R.id.tvMapLegendQueued)
+        val initialZoom = worldMap.currentViewport.zoomFactor
+        assertTrue("Global view should be wide (zoom=${initialZoom}x)", initialZoom < 1.35)
+
+        // Click Europe filter after a completed global run -> map must drop US/JP/IL and zoom into Europe!
+        activity.findViewById<MaterialButton>(R.id.btnTvFilterEurope).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+
+        assertTrue("Working count should preserve Frankfurt (1), got: ${legendWorking.text}", legendWorking.text.toString().contains("1"))
+        assertTrue("Queued count should reflect only remaining 2 Europe servers, got: ${legendQueued.text}", legendQueued.text.toString().contains("2"))
+        val europeZoom = worldMap.currentViewport.zoomFactor
+        assertTrue(
+            "Map should auto-zoom into Europe (zoom=${europeZoom}x, initial=${initialZoom}x)",
+            europeZoom >= 2.0 && europeZoom > initialZoom + 1.0
+        )
+
+        // Click All -> map zooms back out to initial global framing
+        activity.findViewById<MaterialButton>(R.id.btnTvFilterAll).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(500))
+        assertEquals(initialZoom, worldMap.currentViewport.zoomFactor, 0.05)
+    }
+
+    @Test
+    fun tvStartButtonIndicatesStartingImmediatelyWhileLoadingLocations() {
+        seedCatalog(sampleServers(4))
+        val activity = launchTvActivity()
+
+        val btnStartStop = activity.findViewById<MaterialButton>(R.id.btnTvStartStop)
+        val progress = activity.findViewById<View>(R.id.progressTvRunner)
+        val btnTestCurrent = activity.findViewById<View>(R.id.btnTvTestCurrent)
+
+        assertTrue(btnStartStop.text.toString().startsWith("Start Test"))
+        btnStartStop.performClick()
+        flushMainLooper()
+
+        assertTrue(
+            "Start button must immediately indicate Starting/Stop after click (got: ${btnStartStop.text})",
+            btnStartStop.text.toString().contains("Starting")
+        )
+        assertEquals(View.VISIBLE, progress.visibility)
+        assertEquals(View.GONE, btnTestCurrent.visibility)
+        assertEquals(
+            TestRunnerForegroundService.ACTION_START_WIREGUARD_BATCH,
+            popStartedService(activity)?.action
+        )
+    }
 }
