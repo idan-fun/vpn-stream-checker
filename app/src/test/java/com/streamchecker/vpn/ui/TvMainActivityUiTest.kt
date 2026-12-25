@@ -297,10 +297,10 @@ class TvMainActivityUiTest {
         assertEquals("HTTP Trace", btnTrace.text.toString())
         assertEquals(View.VISIBLE, btnClose.visibility)
         assertTrue("Connect button must be focusable on TV", btnConnect.isFocusable)
-        assertEquals("D-pad Left from Connect must go to Close", btnClose.id, btnConnect.nextFocusLeftId)
-        assertEquals("D-pad Left from Close must go to HTTP Trace", btnTrace.id, btnClose.nextFocusLeftId)
-        assertEquals("D-pad Right from HTTP Trace must go to Close", btnClose.id, btnTrace.nextFocusRightId)
-        assertEquals("D-pad Right from Close must go to Connect", btnConnect.id, btnClose.nextFocusRightId)
+        assertEquals("D-pad Left from Connect must go to HTTP Trace", btnTrace.id, btnConnect.nextFocusLeftId)
+        assertEquals("D-pad Left from HTTP Trace must go to Close", btnClose.id, btnTrace.nextFocusLeftId)
+        assertEquals("D-pad Right from Close must go to HTTP Trace", btnTrace.id, btnClose.nextFocusRightId)
+        assertEquals("D-pad Right from HTTP Trace must go to Connect", btnConnect.id, btnTrace.nextFocusRightId)
 
         btnConnect.performClick()
         flushMainLooper()
@@ -353,7 +353,8 @@ class TvMainActivityUiTest {
         assertTrue("HTTP Trace dialog must open", traceDialog.isShowing)
         val traceMsg = traceDialog.findViewById<TextView>(android.R.id.message)!!.text.toString()
         assertTrue("HTTP Trace dialog must show diagnostic trace", traceMsg.contains("TRACE_MARKER_OK_200"))
-        traceDialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        assertEquals("Close", traceDialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+        traceDialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
         flushMainLooper()
         assertFalse("HTTP Trace dialog must close on Close button", traceDialog.isShowing)
 
@@ -508,12 +509,17 @@ class TvMainActivityUiTest {
         flushMainLooper()
         val guideDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
         assertTrue(guideDialog.isShowing)
+        assertEquals("Close", guideDialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+        assertEquals("All Vendors", guideDialog.getButton(AlertDialog.BUTTON_NEGATIVE).text.toString())
+        assertEquals("Open Portal", guideDialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
         guideDialog.dismiss()
 
         activity.findViewById<View>(R.id.btnTipJar).performClick()
         flushMainLooper()
         val tipDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
         assertTrue(tipDialog.isShowing)
+        assertEquals("Close", tipDialog.getButton(AlertDialog.BUTTON_NEUTRAL).text.toString())
+        assertEquals("Copy Link", tipDialog.getButton(AlertDialog.BUTTON_POSITIVE).text.toString())
         tipDialog.dismiss()
 
         activity.findViewById<View>(R.id.btnLogsMenu).performClick()

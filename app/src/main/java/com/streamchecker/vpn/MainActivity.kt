@@ -192,8 +192,8 @@ class MainActivity : AppCompatActivity() {
                 val trace = item.check?.diagnosticTrace ?: "No trace recorded."
                 themedDialog("HTTP Trace — ${item.server?.displayName() ?: item.location}", R.drawable.ic_logs)
                     .setMessage(trace)
+                    .setNeutralButton("Close", null)
                     .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
-                    .setNegativeButton("Close", null)
                     .show()
             },
             onItemClick = { item -> showLocationDetailsDialog(item) }
@@ -704,11 +704,14 @@ class MainActivity : AppCompatActivity() {
             (pos as? MaterialButton)?.let {
                 TvFocusStyler.styleActionButton(it, isPrimaryFilled = true, teal, teal, onPrimary)
             }
-            (neg as? MaterialButton)?.let {
-                TvFocusStyler.styleActionButton(it, isPrimaryFilled = false, divider, darkBg, primaryText)
-            }
-            (neu as? MaterialButton)?.let {
-                TvFocusStyler.styleActionButton(it, isPrimaryFilled = false, teal, darkBg, teal)
+            listOfNotNull(neg as? MaterialButton, neu as? MaterialButton).forEach { btn ->
+                val label = btn.text?.toString()?.trim().orEmpty()
+                val isDismiss = label.equals("Close", ignoreCase = true) || label.equals("Cancel", ignoreCase = true)
+                if (isDismiss) {
+                    TvFocusStyler.styleActionButton(btn, isPrimaryFilled = false, divider, darkBg, primaryText)
+                } else {
+                    TvFocusStyler.styleActionButton(btn, isPrimaryFilled = false, teal, darkBg, teal)
+                }
             }
             val target = getButton(preferredButton)?.takeIf { it.visibility == View.VISIBLE }
                 ?: pos?.takeIf { it.visibility == View.VISIBLE }
@@ -730,9 +733,10 @@ class MainActivity : AppCompatActivity() {
                         val body = if (logs.isEmpty()) "No logs yet." else logs.joinToString("\n")
                         themedDialog("Runner & HTTP Logs", R.drawable.ic_logs)
                             .setMessage(body)
+                            .setNeutralButton("Close", null)
                             .setPositiveButton("Copy") { _, _ -> copyToClipboard("Runner Logs", body) }
-                            .setNegativeButton("Close", null)
-                            .show()
+                            .create()
+                            .showWithTvFocus(AlertDialog.BUTTON_NEUTRAL)
                     }
                     1 -> copyResultsReport()
                 }
@@ -913,7 +917,7 @@ class MainActivity : AppCompatActivity() {
                     updateVendorStatusLabel()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Cancel", null)
             .create()
 
         settingsDialog.show()
@@ -967,20 +971,22 @@ class MainActivity : AppCompatActivity() {
         val guide = VendorSetupGuides.guideFor(vendor)
         themedDialog(guide.title, R.drawable.ic_help)
             .setMessage(guide.steps)
-            .setPositiveButton("Open Portal") { _, _ ->
-                openExternalUrl(guide.url)
-            }
-            .setNeutralButton("All Vendors") { _, _ ->
+            .setNeutralButton("Close", null)
+            .setNegativeButton("All Vendors") { _, _ ->
                 themedDialog("WireGuard Setup — All VPN Vendors", R.drawable.ic_help)
                     .setMessage(VendorSetupGuides.allVendorsOverview())
+                    .setNeutralButton("Close", null)
                     .setPositiveButton("Copy Guide") { _, _ ->
                         copyToClipboard("VPN Setup Guides", VendorSetupGuides.allVendorsOverview())
                     }
-                    .setNegativeButton("Close", null)
-                    .show()
+                    .create()
+                    .showWithTvFocus(AlertDialog.BUTTON_NEUTRAL)
             }
-            .setNegativeButton("Close", null)
-            .show()
+            .setPositiveButton("Open Portal") { _, _ ->
+                openExternalUrl(guide.url)
+            }
+            .create()
+            .showWithTvFocus(AlertDialog.BUTTON_POSITIVE)
     }
 
     private fun importWireGuardFiles(uris: List<Uri>) {
@@ -1372,7 +1378,7 @@ class MainActivity : AppCompatActivity() {
                     updateLocationsSummaryUi()
                 }
             }
-            .setNegativeButton("Cancel", null)
+            .setNeutralButton("Cancel", null)
             .show()
     }
 
@@ -1940,10 +1946,10 @@ class MainActivity : AppCompatActivity() {
                 dialog.dismiss()
                 themedDialog("HTTP Trace — $flagAndCity", R.drawable.ic_logs)
                     .setMessage(trace)
+                    .setNeutralButton("Close", null)
                     .setPositiveButton("Copy") { _, _ -> copyToClipboard("HTTP Trace", trace) }
-                    .setNegativeButton("Close", null)
                     .create()
-                    .showWithTvFocus(AlertDialog.BUTTON_NEGATIVE)
+                    .showWithTvFocus(AlertDialog.BUTTON_NEUTRAL)
             }
         }
 
@@ -1958,7 +1964,7 @@ class MainActivity : AppCompatActivity() {
             TvFocusStyler.styleActionButton(btnTrace, isPrimaryFilled = false, teal, darkBg, teal)
             TvFocusStyler.styleActionButton(btnClose, isPrimaryFilled = false, divider, darkBg, primaryText)
 
-            val visibleButtons = listOf(btnTrace, btnClose, btnConnect).filter { it.visibility == View.VISIBLE }
+            val visibleButtons = listOf(btnClose, btnTrace, btnConnect).filter { it.visibility == View.VISIBLE }
             for (i in visibleButtons.indices) {
                 val cur = visibleButtons[i]
                 cur.nextFocusLeftId = visibleButtons.getOrNull(i - 1)?.id ?: cur.id
@@ -2149,10 +2155,11 @@ class MainActivity : AppCompatActivity() {
                 if (availableServers.isEmpty()) {
                     themedDialog("Import WireGuard Configs", R.drawable.ic_help)
                         .setMessage("Import one or more .conf files or a .zip bundle from your VPN provider (Proton VPN, Windscribe, AirVPN, etc.).")
+                        .setNeutralButton("Cancel", null)
+                        .setNegativeButton("Setup Guide") { _, _ -> showVendorSetupGuideDialog(VpnVendor.CUSTOM) }
                         .setPositiveButton("Import .conf / .zip") { _, _ -> launchWireGuardFilePicker() }
-                        .setNeutralButton("Setup Guide") { _, _ -> showVendorSetupGuideDialog(VpnVendor.CUSTOM) }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                        .create()
+                        .showWithTvFocus(AlertDialog.BUTTON_POSITIVE)
                     return null
                 }
             } else {
@@ -2162,9 +2169,10 @@ class MainActivity : AppCompatActivity() {
                             "Paste your ${currentVendor.displayName} WireGuard Private Key or tap 'Import .conf'.\n\n" +
                                 "Tap 'Setup Guide' for step-by-step instructions."
                         )
+                        .setNeutralButton("Cancel", null)
                         .setPositiveButton("Setup Guide") { _, _ -> showVendorSetupGuideDialog(currentVendor) }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                        .create()
+                        .showWithTvFocus(AlertDialog.BUTTON_POSITIVE)
                     return null
                 }
                 if (currentVendor.requiresAccountAddress && addr.isBlank()) {
@@ -2173,10 +2181,11 @@ class MainActivity : AppCompatActivity() {
                             "${currentVendor.displayName} assigns a unique IP address per WireGuard key. " +
                                 "Import any single .conf file from ${currentVendor.displayName} to auto-fill both your key and IP."
                         )
+                        .setNeutralButton("Cancel", null)
+                        .setNegativeButton("Setup Guide") { _, _ -> showVendorSetupGuideDialog(currentVendor) }
                         .setPositiveButton("Import .conf") { _, _ -> launchWireGuardFilePicker() }
-                        .setNeutralButton("Setup Guide") { _, _ -> showVendorSetupGuideDialog(currentVendor) }
-                        .setNegativeButton("Cancel", null)
-                        .show()
+                        .create()
+                        .showWithTvFocus(AlertDialog.BUTTON_POSITIVE)
                     return null
                 }
             }
@@ -2267,10 +2276,10 @@ class MainActivity : AppCompatActivity() {
 
         dialog = themedDialog("Buy Me a Tea", R.drawable.ic_coffee)
             .setView(dialogView)
-            .setNeutralButton("Copy Link") { _, _ ->
+            .setNeutralButton("Close", null)
+            .setPositiveButton("Copy Link") { _, _ ->
                 copyToClipboard("PayPal.Me Link", TipCatalog.PAYPAL_BASE_URL)
             }
-            .setNegativeButton("Close", null)
             .create()
 
         dialog.show()
