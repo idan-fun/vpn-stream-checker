@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VPN Stream Checker — Android &amp; Google TV</title>
   <meta name="description" content="Test your M3U, HLS, and MPEG-TS stream URLs across WireGuard VPN server locations on Android and Google TV. Zero ads, zero tracking, zero Accessibility permissions." />
-  <link rel="icon" type="image/png" href="assets/icon-512x512.png" />
+  <link rel="icon" type="image/png" href="assets/logo-emblem.png" />
   <style>
     :root {
       --bg: #0f1419;
@@ -36,9 +36,10 @@
       padding: 0 20px;
     }
     header {
-      background: linear-gradient(180deg, #16212b 0%, var(--bg) 100%);
+      background: radial-gradient(circle at 78% 35%, rgba(30, 198, 198, 0.12), transparent 52%),
+                  linear-gradient(180deg, #16212b 0%, var(--bg) 100%);
       border-bottom: 1px solid var(--divider);
-      padding: 28px 0 44px;
+      padding: 26px 0 44px;
     }
     nav {
       display: flex;
@@ -46,21 +47,40 @@
       justify-content: space-between;
       gap: 16px;
       flex-wrap: wrap;
-      margin-bottom: 32px;
+      margin-bottom: 34px;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
-      font-weight: 700;
-      font-size: 1.15rem;
+      gap: 13px;
       color: var(--text);
     }
+    .brand:hover { text-decoration: none; }
     .brand img {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      border: 1px solid var(--divider);
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(30, 198, 198, 0.45);
+      box-shadow: 0 4px 18px rgba(30, 198, 198, 0.22);
+      object-fit: cover;
+      background: #0d141a;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.15;
+    }
+    .brand-name {
+      font-weight: 800;
+      font-size: 1.18rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      font-size: 0.74rem;
+      color: var(--teal);
+      font-weight: 600;
+      margin-top: 2px;
+      letter-spacing: 0.02em;
     }
     .nav-links {
       display: flex;
@@ -72,8 +92,8 @@
     .nav-links a:hover { color: var(--teal); text-decoration: none; }
     .hero {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 28px;
+      grid-template-columns: 1.18fr 0.82fr;
+      gap: 32px;
       align-items: center;
     }
     @media (max-width: 780px) {
@@ -135,17 +155,47 @@
       font-size: 0.82rem;
       color: var(--muted);
     }
-    .hero-art {
-      border-radius: 16px;
-      overflow: hidden;
-      border: 1px solid var(--divider);
-      background: var(--surface);
-      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+    .hero-showcase {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 20px 20px;
+      border-radius: 22px;
+      border: 1px solid rgba(30, 198, 198, 0.28);
+      background: radial-gradient(circle at 50% 42%, rgba(30, 198, 198, 0.16), rgba(15, 20, 25, 0.92) 72%);
+      box-shadow: 0 22px 48px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
     }
-    .hero-art img {
+    .hero-logo-wrap {
+      width: 220px;
+      height: 220px;
+      border-radius: 38px;
+      overflow: hidden;
+      border: 2px solid rgba(30, 198, 198, 0.48);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 36px rgba(30, 198, 198, 0.18);
+      background: #0d141a;
+    }
+    .hero-logo-wrap img {
       display: block;
       width: 100%;
-      height: auto;
+      height: 100%;
+      object-fit: cover;
+    }
+    .hero-pills {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 7px;
+      margin-top: 16px;
+    }
+    .hero-pill {
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text);
+      background: rgba(24, 32, 40, 0.9);
+      border: 1px solid var(--divider);
+      border-radius: 999px;
+      padding: 4px 10px;
     }
     section {
       padding: 40px 0;
@@ -269,10 +319,13 @@
   <header>
     <div class="container">
       <nav>
-        <div class="brand">
-          <img src="assets/icon-512x512.png" alt="VPN Stream Checker icon" />
-          <span>VPN Stream Checker</span>
-        </div>
+        <a class="brand" href="#">
+          <img src="assets/logo-emblem.png" alt="VPN Stream Checker logo" />
+          <div class="brand-text">
+            <span class="brand-name">VPN Stream Checker</span>
+            <span class="brand-sub">WireGuard Stream Diagnostics</span>
+          </div>
+        </a>
         <div class="nav-links">
           <a href="#features">Features</a>
           <a href="#install">Install</a>
@@ -306,8 +359,16 @@
             Signed release APK (~16 MB) • Works on Android Phones, Tablets &amp; Google TV / Android TV
           </div>
         </div>
-        <div class="hero-art">
-          <img src="assets/feature-graphic-1024x500.png" alt="VPN Stream Checker graphic" />
+        <div class="hero-showcase">
+          <div class="hero-logo-wrap">
+            <img src="assets/logo-emblem.png" alt="VPN Stream Checker emblem" />
+          </div>
+          <div class="hero-pills">
+            <span class="hero-pill">Android 8.0+</span>
+            <span class="hero-pill">Google TV</span>
+            <span class="hero-pill">WireGuard Built-In</span>
+            <span class="hero-pill">Zero Ads</span>
+          </div>
         </div>
       </div>
 
